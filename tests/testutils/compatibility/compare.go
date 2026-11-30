@@ -22,6 +22,9 @@ import (
 	"golang.org/x/mod/semver"
 )
 
+// icebergMaxInferredMetricColumns is Iceberg's write.metadata.metrics.max-inferred-column-defaults default.
+const icebergMaxInferredMetricColumns = 100
+
 // compareSyncMode asserts the upgrade run's destination for one scenario is indistinguishable from the reference run's.
 func compareSyncMode(t *testing.T, diag *diagnostics, policies *assertionPolicies, reference, upgraded *testutils.TestConfig, group compatibilityGroup, v compatibilitySyncMode, baselineRelease string) {
 	if reference.DriverVersion == upgraded.DriverVersion {
@@ -71,6 +74,16 @@ func compareSyncMode(t *testing.T, diag *diagnostics, policies *assertionPolicie
 		referenceMetadata = testutils.ReadIcebergMetadata(ctx, t, spark, referenceOutput)
 		upgradedMetadata = testutils.ReadIcebergMetadata(ctx, t, spark, upgradedOutput)
 		partitionColumns = referenceMetadata.PartitionColumns
+		// Iceberg keeps column stats only for the first write.metadata.metrics.max-inferred-column-defaults
+		// (100) columns in table schema order. Olake builds that order from a Go map, so with more columns
+		// than that, which columns carry stats differs between two tables and is not an upgrade effect.
+		referenceSchema, _ := testutils.DescribeSchema(ctx, t, spark, referenceOutput)
+		if len(referenceSchema) > icebergMaxInferredMetricColumns {
+			t.Logf("column_stats not compared: %d columns exceed Iceberg's default of %d columns with stats, and which ones get them is not stable",
+				len(referenceSchema), icebergMaxInferredMetricColumns)
+			delete(referenceMetadata.Values, testutils.MetaColumnStats)
+			delete(upgradedMetadata.Values, testutils.MetaColumnStats)
+		}
 	case "parquet":
 		referenceMetadata = testutils.ReadParquetMetadata(ctx, t, referenceDB, referenceTable)
 		upgradedMetadata = testutils.ReadParquetMetadata(ctx, t, upgradedDB, upgradedTable)
