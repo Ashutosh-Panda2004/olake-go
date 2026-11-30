@@ -113,6 +113,12 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 				col_val_to_null_varchar2 VARCHAR2(50),
 				col_val_to_null_ts TIMESTAMP,
 				col_val_to_null_decimal NUMBER(18, 4),
+				col_nvarchar2 NVARCHAR2(50),
+				col_nchar NCHAR(10),
+				col_raw RAW(16),
+				col_interval_ym INTERVAL YEAR(4) TO MONTH,
+				col_interval_ds INTERVAL DAY(3) TO SECOND(6),
+				col_long LONG,
 				excludedColumn INT NULL
 			)`, integrationTestTable)
 
@@ -141,7 +147,7 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 				col_varchar2, col_date, col_decimal,
 				col_double_precision, col_float, col_int, col_smallint, col_number_star, col_number_rounded, col_number_tiny, col_float_126, col_number_round_tens, col_number_rounded_wide,
 				col_integer, col_clob, col_nclob, col_blob, col_timestamp, col_timestamptz, col_timestampltz,
-				col_smallint_edge, col_int_edge, col_bigint_edge, col_number_38_int, col_bd_max, col_bd_tiny, col_bf_max, col_date_edge, col_ts_edge, col_tstz_offset, col_varchar2_special, col_varchar2_empty, col_clob_long, col_null_to_val, col_val_to_null, col_null_stay, col_null_bigint, col_null_decimal, col_null_bd, col_null_varchar2, col_null_date, col_null_ts, col_null_clob, col_val_to_null_varchar2, col_val_to_null_ts, col_val_to_null_decimal,
+				col_smallint_edge, col_int_edge, col_bigint_edge, col_number_38_int, col_bd_max, col_bd_tiny, col_bf_max, col_date_edge, col_ts_edge, col_tstz_offset, col_varchar2_special, col_varchar2_empty, col_clob_long, col_null_to_val, col_val_to_null, col_null_stay, col_null_bigint, col_null_decimal, col_null_bd, col_null_varchar2, col_null_date, col_null_ts, col_null_clob, col_val_to_null_varchar2, col_val_to_null_ts, col_val_to_null_decimal, col_nvarchar2, col_nchar, col_raw, col_interval_ym, col_interval_ds, col_long,
 				excludedColumn
 			) VALUES (
 				6, 6, 123456789012345, 'c', 'char_val',
@@ -152,6 +158,7 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 				TIMESTAMP '2023-01-01 12:00:00.573605+00:00',
 				TIMESTAMP '2023-01-01 12:00:00.573605+05:30',
 				-99999, -999999999, -9223372036854775808, 999999999999999999, TO_BINARY_DOUBLE('1.7976931348623157E308'), TO_BINARY_DOUBLE('2.2250738585072014E-308'), TO_BINARY_FLOAT('3.40282347E+38'), TO_DATE('0001-01-01', 'YYYY-MM-DD'), TIMESTAMP '0001-01-01 00:00:00', TIMESTAMP '2024-06-15 10:30:00+14:00', 'line1' || CHR(10) || 'line2' || CHR(9) || 'tab "q" ''s'' \ back 世界🎉', '', TO_CLOB(RPAD('x', 4000, 'x'))||TO_CLOB(RPAD('x', 4000, 'x'))||TO_CLOB(RPAD('x', 4000, 'x'))||TO_CLOB(RPAD('x', 4000, 'x')), NULL, 5, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'x', TIMESTAMP '2023-01-01 00:00:00', 2.5,
+				N'nvarchar2_val', N'nchar_val', HEXTORAW('4F4C414B45'), INTERVAL '12-6' YEAR TO MONTH, INTERVAL '5 12:34:56.123456' DAY TO SECOND, 'long_val',
 				101
 			)`, integrationTestTable)
 		_, err = db.ExecContext(ctx, query)
@@ -185,7 +192,7 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 				col_varchar2, col_date, col_decimal,
 				col_double_precision, col_float, col_int, col_smallint, col_number_star, col_number_rounded, col_number_tiny, col_float_126, col_number_round_tens, col_number_rounded_wide,
 				col_integer, col_clob, col_nclob, col_blob, col_timestamp, col_timestamptz, col_timestampltz,
-				col_smallint_edge, col_int_edge, col_bigint_edge, col_number_38_int, col_bd_max, col_bd_tiny, col_bf_max, col_date_edge, col_ts_edge, col_tstz_offset, col_varchar2_special, col_varchar2_empty, col_clob_long, col_null_to_val, col_val_to_null, col_null_stay, col_null_bigint, col_null_decimal, col_null_bd, col_null_varchar2, col_null_date, col_null_ts, col_null_clob, col_val_to_null_varchar2, col_val_to_null_ts, col_val_to_null_decimal
+				col_smallint_edge, col_int_edge, col_bigint_edge, col_number_38_int, col_bd_max, col_bd_tiny, col_bf_max, col_date_edge, col_ts_edge, col_tstz_offset, col_varchar2_special, col_varchar2_empty, col_clob_long, col_null_to_val, col_val_to_null, col_null_stay, col_null_bigint, col_null_decimal, col_null_bd, col_null_varchar2, col_null_date, col_null_ts, col_null_clob, col_val_to_null_varchar2, col_val_to_null_ts, col_val_to_null_decimal, col_nvarchar2, col_nchar, col_raw, col_interval_ym, col_interval_ds, col_long
 			) VALUES (
 				7, 7, 123456789012345, 'c', 'char_val',
 				'varchar_val', TO_DATE('2023-01-01', 'YYYY-MM-DD'), 123.45,
@@ -194,7 +201,7 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 				TIMESTAMP '2023-01-01 12:00:00.573605',
 				TIMESTAMP '2023-01-01 12:00:00.573605+00:00',
 				TIMESTAMP '2023-01-01 12:00:00.573605+05:30',
-				-99999, -999999999, -9223372036854775808, 999999999999999999, TO_BINARY_DOUBLE('1.7976931348623157E308'), TO_BINARY_DOUBLE('2.2250738585072014E-308'), TO_BINARY_FLOAT('3.40282347E+38'), TO_DATE('0001-01-01', 'YYYY-MM-DD'), TIMESTAMP '0001-01-01 00:00:00', TIMESTAMP '2024-06-15 10:30:00+14:00', 'line1' || CHR(10) || 'line2' || CHR(9) || 'tab "q" ''s'' \ back 世界🎉', '', TO_CLOB(RPAD('x', 4000, 'x'))||TO_CLOB(RPAD('x', 4000, 'x'))||TO_CLOB(RPAD('x', 4000, 'x'))||TO_CLOB(RPAD('x', 4000, 'x')), NULL, 5, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'x', TIMESTAMP '2023-01-01 00:00:00', 2.5
+				-99999, -999999999, -9223372036854775808, 999999999999999999, TO_BINARY_DOUBLE('1.7976931348623157E308'), TO_BINARY_DOUBLE('2.2250738585072014E-308'), TO_BINARY_FLOAT('3.40282347E+38'), TO_DATE('0001-01-01', 'YYYY-MM-DD'), TIMESTAMP '0001-01-01 00:00:00', TIMESTAMP '2024-06-15 10:30:00+14:00', 'line1' || CHR(10) || 'line2' || CHR(9) || 'tab "q" ''s'' \ back 世界🎉', '', TO_CLOB(RPAD('x', 4000, 'x'))||TO_CLOB(RPAD('x', 4000, 'x'))||TO_CLOB(RPAD('x', 4000, 'x'))||TO_CLOB(RPAD('x', 4000, 'x')), NULL, 5, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'x', TIMESTAMP '2023-01-01 00:00:00', 2.5, N'nvarchar2_val', N'nchar_val', HEXTORAW('4F4C414B45'), INTERVAL '12-6' YEAR TO MONTH, INTERVAL '5 12:34:56.123456' DAY TO SECOND, 'long_val'
 			)`, integrationTestTable)
 
 	case "update":
@@ -231,7 +238,13 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 			col_null_clob = 'x',
 			col_val_to_null_varchar2 = NULL,
 			col_val_to_null_ts = NULL,
-			col_val_to_null_decimal = NULL
+			col_val_to_null_decimal = NULL,
+			col_nvarchar2 = N'upd nvarchar2',
+			col_nchar = N'upd',
+			col_raw = HEXTORAW('555044'),
+			col_interval_ym = INTERVAL '1-2' YEAR TO MONTH,
+			col_interval_ds = INTERVAL '1 02:03:04' DAY TO SECOND,
+			col_long = 'long_upd'
         WHERE id = 1`, integrationTestTable)
 
 	case "delete":
@@ -267,7 +280,7 @@ func insertTestData(ctx context.Context, t *testing.T, db *sqlx.DB, tableName st
 			col_varchar2, col_date, col_decimal,
 			col_double_precision, col_float, col_int, col_smallint, col_number_star, col_number_rounded, col_number_tiny, col_float_126, col_number_round_tens, col_number_rounded_wide,
 			col_integer, col_clob, col_nclob, col_blob, col_timestamp, col_timestamptz, col_timestampltz,
-			col_smallint_edge, col_int_edge, col_bigint_edge, col_number_38_int, col_bd_max, col_bd_tiny, col_bf_max, col_date_edge, col_ts_edge, col_tstz_offset, col_varchar2_special, col_varchar2_empty, col_clob_long, col_null_to_val, col_val_to_null, col_null_stay, col_null_bigint, col_null_decimal, col_null_bd, col_null_varchar2, col_null_date, col_null_ts, col_null_clob, col_val_to_null_varchar2, col_val_to_null_ts, col_val_to_null_decimal,
+			col_smallint_edge, col_int_edge, col_bigint_edge, col_number_38_int, col_bd_max, col_bd_tiny, col_bf_max, col_date_edge, col_ts_edge, col_tstz_offset, col_varchar2_special, col_varchar2_empty, col_clob_long, col_null_to_val, col_val_to_null, col_null_stay, col_null_bigint, col_null_decimal, col_null_bd, col_null_varchar2, col_null_date, col_null_ts, col_null_clob, col_val_to_null_varchar2, col_val_to_null_ts, col_val_to_null_decimal, col_nvarchar2, col_nchar, col_raw, col_interval_ym, col_interval_ds, col_long,
 			excludedColumn
 		) VALUES (
 			%[2]d, %[2]d, 123456789012345, 'c', 'char_val',
@@ -278,6 +291,7 @@ func insertTestData(ctx context.Context, t *testing.T, db *sqlx.DB, tableName st
 			TIMESTAMP '2023-01-01 12:00:00.573605+00:00',
 			TIMESTAMP '2023-01-01 12:00:00.573605+05:30',
 			-99999, -999999999, -9223372036854775808, 999999999999999999, TO_BINARY_DOUBLE('1.7976931348623157E308'), TO_BINARY_DOUBLE('2.2250738585072014E-308'), TO_BINARY_FLOAT('3.40282347E+38'), TO_DATE('0001-01-01', 'YYYY-MM-DD'), TIMESTAMP '0001-01-01 00:00:00', TIMESTAMP '2024-06-15 10:30:00+14:00', 'line1' || CHR(10) || 'line2' || CHR(9) || 'tab "q" ''s'' \ back 世界🎉', '', TO_CLOB(RPAD('x', 4000, 'x'))||TO_CLOB(RPAD('x', 4000, 'x'))||TO_CLOB(RPAD('x', 4000, 'x'))||TO_CLOB(RPAD('x', 4000, 'x')), NULL, 5, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'x', TIMESTAMP '2023-01-01 00:00:00', 2.5,
+			N'nvarchar2_val', N'nchar_val', HEXTORAW('4F4C414B45'), INTERVAL '12-6' YEAR TO MONTH, INTERVAL '5 12:34:56.123456' DAY TO SECOND, 'long_val',
 			100
 		)`, tableName, i)
 
@@ -341,6 +355,12 @@ var ExpectedOracleData = map[string]interface{}{
 	"col_ts_edge":              arrow.Timestamp(time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC).UnixMicro()),
 	"col_tstz_offset":          arrow.Timestamp(time.Date(2024, 6, 14, 20, 30, 0, 0, time.UTC).UnixMicro()),
 	"col_varchar2_special":     "line1\nline2\ttab \"q\" 's' \\ back 世界🎉",
+	"col_nvarchar2":            "nvarchar2_val",
+	"col_nchar":                "nchar_val ",
+	"col_raw":                  "OLAKE",
+	"col_interval_ym":          "+12-06",
+	"col_interval_ds":          "+05 12:34:56.123456",
+	"col_long":                 "long_val",
 	"col_varchar2_empty":       nil,
 	"col_clob_long":            strings.Repeat("x", 16000),
 	"col_null_to_val":          nil,
@@ -415,6 +435,12 @@ var ExpectedUpdatedOracleData = map[string]interface{}{
 	"col_ts_edge":              arrow.Timestamp(time.Date(9999, 12, 31, 23, 59, 59, 999999000, time.UTC).UnixMicro()),
 	"col_tstz_offset":          arrow.Timestamp(time.Date(2024, 6, 15, 22, 30, 0, 0, time.UTC).UnixMicro()),
 	"col_varchar2_special":     nil,
+	"col_nvarchar2":            "upd nvarchar2",
+	"col_nchar":                "upd       ",
+	"col_raw":                  "UPD",
+	"col_interval_ym":          "+01-02",
+	"col_interval_ds":          "+01 02:03:04.000000",
+	"col_long":                 "long_upd",
 	"col_varchar2_empty":       "x",
 	"col_clob_long":            "short",
 	"col_null_to_val":          int32(5),
@@ -469,6 +495,12 @@ var OracleToDestinationSchema = map[string]string{
 	"col_ts_edge":              "timestamp",
 	"col_tstz_offset":          "timestamp",
 	"col_varchar2_special":     "string",
+	"col_nvarchar2":            "string",
+	"col_nchar":                "string",
+	"col_raw":                  "string",
+	"col_interval_ym":          "string",
+	"col_interval_ds":          "string",
+	"col_long":                 "string",
 	"col_varchar2_empty":       "string",
 	"col_clob_long":            "string",
 	"col_null_to_val":          "int",
@@ -524,6 +556,12 @@ var UpdatedOracleToDestinationSchema = map[string]string{
 	"col_ts_edge":              "timestamp",
 	"col_tstz_offset":          "timestamp",
 	"col_varchar2_special":     "string",
+	"col_nvarchar2":            "string",
+	"col_nchar":                "string",
+	"col_raw":                  "string",
+	"col_interval_ym":          "string",
+	"col_interval_ds":          "string",
+	"col_long":                 "string",
 	"col_varchar2_empty":       "string",
 	"col_clob_long":            "string",
 	"col_null_to_val":          "int",

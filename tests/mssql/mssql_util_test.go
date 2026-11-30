@@ -159,6 +159,9 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 					col_val_to_null_datetime2 DATETIME2(6) NULL,
 					col_val_to_null_decimal DECIMAL(18,2) NULL,
 
+					col_binary BINARY(4) NULL,
+					col_varbinary VARBINARY(8) NULL,
+
 					created_at DATETIME2(6) NOT NULL,
 					excludedColumn INT NULL,
 				);
@@ -270,6 +273,7 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 				col_image, col_hierarchyid, col_sql_variant,
 				col_int_nullable, col_varchar_nullable, col_datetime2_nullable,
 				col_tinyint_edge, col_smallint_edge, col_int_edge, col_bigint_edge, col_decimal_38_0, col_decimal_38_38, col_money_edge, col_smallmoney_edge, col_float_max, col_float_tiny, col_real_max, col_date_edge, col_datetime_edge, col_datetime2_edge, col_dto_edge, col_smalldt_edge, col_time_edge, col_nvarchar_special, col_varchar_empty, col_nvarchar_max, col_bit_nullable, col_null_to_val, col_val_to_null, col_null_stay, col_null_bigint, col_null_decimal, col_null_float, col_null_nvarchar, col_null_date, col_null_datetime2, col_null_uniqueid, col_val_to_null_nvarchar, col_val_to_null_datetime2, col_val_to_null_decimal,
+				col_binary, col_varbinary,
 				created_at,
 				excludedColumn
 			) VALUES (
@@ -286,6 +290,7 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 				hierarchyid::Parse('/1/1/'), CAST('variant_base' AS sql_variant),
 				NULL, NULL, NULL,
 				0, -32768, -2147483648, -9223372036854775808, 99999999999999999999999999999999999999, 0.99999999999999999999999999999999999999, -922337203685477.5808, -214748.3648, 1.7976931348623157E+308, 2.2250738585072014E-308, 3.4028234E+38, '0001-01-01', '1753-01-01 00:00:00', '0001-01-01 00:00:00', '2024-06-15 10:30:00 +14:00', '1900-01-01 00:00:00', '00:00:00', N'line1' + NCHAR(10) + N'line2' + NCHAR(9) + N'tab "q" ''s'' \ back 世界🎉', '', REPLICATE(CAST(N'x' AS NVARCHAR(MAX)), 20000), NULL, NULL, 5, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, N'x', '2023-01-01 00:00:00', 2.50,
+				0x41424344, 0x4142434445,
 				'2023-01-01 12:00:00.573605',
 				101
 			);
@@ -306,6 +311,7 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 					col_image, col_hierarchyid, col_sql_variant,
 					col_int_nullable, col_varchar_nullable, col_datetime2_nullable,
 				col_tinyint_edge, col_smallint_edge, col_int_edge, col_bigint_edge, col_decimal_38_0, col_decimal_38_38, col_money_edge, col_smallmoney_edge, col_float_max, col_float_tiny, col_real_max, col_date_edge, col_datetime_edge, col_datetime2_edge, col_dto_edge, col_smalldt_edge, col_time_edge, col_nvarchar_special, col_varchar_empty, col_nvarchar_max, col_bit_nullable, col_null_to_val, col_val_to_null, col_null_stay, col_null_bigint, col_null_decimal, col_null_float, col_null_nvarchar, col_null_date, col_null_datetime2, col_null_uniqueid, col_val_to_null_nvarchar, col_val_to_null_datetime2, col_val_to_null_decimal,
+					col_binary, col_varbinary,
 					created_at,
 					excludedColumn
 				) VALUES (
@@ -322,6 +328,7 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 					hierarchyid::Parse('/1/1/'), CAST('variant_base' AS sql_variant),
 					NULL, NULL, NULL,
 					0, -32768, -2147483648, -9223372036854775808, 99999999999999999999999999999999999999, 0.99999999999999999999999999999999999999, -922337203685477.5808, -214748.3648, 1.7976931348623157E+308, 2.2250738585072014E-308, 3.4028234E+38, '0001-01-01', '1753-01-01 00:00:00', '0001-01-01 00:00:00', '2024-06-15 10:30:00 +14:00', '1900-01-01 00:00:00', '00:00:00', N'line1' + NCHAR(10) + N'line2' + NCHAR(9) + N'tab "q" ''s'' \ back 世界🎉', '', REPLICATE(CAST(N'x' AS NVARCHAR(MAX)), 20000), NULL, NULL, 5, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, N'x', '2023-01-01 00:00:00', 2.50,
+					0x41424344, 0x4142434445,
 					'2023-01-01 12:00:00.573605',
 					101
 			);
@@ -343,6 +350,7 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 				col_image, col_hierarchyid, col_sql_variant,
 				col_int_nullable, col_varchar_nullable, col_datetime2_nullable,
 				col_tinyint_edge, col_smallint_edge, col_int_edge, col_bigint_edge, col_decimal_38_0, col_decimal_38_38, col_money_edge, col_smallmoney_edge, col_float_max, col_float_tiny, col_real_max, col_date_edge, col_datetime_edge, col_datetime2_edge, col_dto_edge, col_smalldt_edge, col_time_edge, col_nvarchar_special, col_varchar_empty, col_nvarchar_max, col_bit_nullable, col_null_to_val, col_val_to_null, col_null_stay, col_null_bigint, col_null_decimal, col_null_float, col_null_nvarchar, col_null_date, col_null_datetime2, col_null_uniqueid, col_val_to_null_nvarchar, col_val_to_null_datetime2, col_val_to_null_decimal,
+				col_binary, col_varbinary,
 				created_at
 			) VALUES (
 				7, 7,
@@ -358,6 +366,7 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 				hierarchyid::Parse('/1/1/'), CAST('variant_base' AS sql_variant),
 				NULL, NULL, NULL,
 				0, -32768, -2147483648, -9223372036854775808, 99999999999999999999999999999999999999, 0.99999999999999999999999999999999999999, -922337203685477.5808, -214748.3648, 1.7976931348623157E+308, 2.2250738585072014E-308, 3.4028234E+38, '0001-01-01', '1753-01-01 00:00:00', '0001-01-01 00:00:00', '2024-06-15 10:30:00 +14:00', '1900-01-01 00:00:00', '00:00:00', N'line1' + NCHAR(10) + N'line2' + NCHAR(9) + N'tab "q" ''s'' \ back 世界🎉', '', REPLICATE(CAST(N'x' AS NVARCHAR(MAX)), 20000), NULL, NULL, 5, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, N'x', '2023-01-01 00:00:00', 2.50,
+				0x41424344, 0x4142434445,
 				'2023-01-01 12:00:00.573605'
 			);
 		`, integrationTestTable)
@@ -417,6 +426,8 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 				col_val_to_null_nvarchar = NULL,
 				col_val_to_null_datetime2 = NULL,
 				col_val_to_null_decimal = NULL,
+				col_binary = 0x45464748,
+				col_varbinary = 0x46,
 				created_at = '2024-07-01 15:30:00.573605',
 				excludedColumn = 102
 			WHERE id = 1;
@@ -630,6 +641,7 @@ func insertTestData(ctx context.Context, t *testing.T, db *sqlx.DB, tableName st
 				col_image, col_hierarchyid, col_sql_variant,
 				col_int_nullable, col_varchar_nullable, col_datetime2_nullable,
 				col_tinyint_edge, col_smallint_edge, col_int_edge, col_bigint_edge, col_decimal_38_0, col_decimal_38_38, col_money_edge, col_smallmoney_edge, col_float_max, col_float_tiny, col_real_max, col_date_edge, col_datetime_edge, col_datetime2_edge, col_dto_edge, col_smalldt_edge, col_time_edge, col_nvarchar_special, col_varchar_empty, col_nvarchar_max, col_bit_nullable, col_null_to_val, col_val_to_null, col_null_stay, col_null_bigint, col_null_decimal, col_null_float, col_null_nvarchar, col_null_date, col_null_datetime2, col_null_uniqueid, col_val_to_null_nvarchar, col_val_to_null_datetime2, col_val_to_null_decimal,
+				col_binary, col_varbinary,
 				created_at,
 				excludedColumn
 			) VALUES (
@@ -646,6 +658,7 @@ func insertTestData(ctx context.Context, t *testing.T, db *sqlx.DB, tableName st
 				hierarchyid::Parse('/1/1/'), CAST('variant_base' AS sql_variant),
 				NULL, NULL, NULL,
 				0, -32768, -2147483648, -9223372036854775808, 99999999999999999999999999999999999999, 0.99999999999999999999999999999999999999, -922337203685477.5808, -214748.3648, 1.7976931348623157E+308, 2.2250738585072014E-308, 3.4028234E+38, '0001-01-01', '1753-01-01 00:00:00', '0001-01-01 00:00:00', '2024-06-15 10:30:00 +14:00', '1900-01-01 00:00:00', '00:00:00', N'line1' + NCHAR(10) + N'line2' + NCHAR(9) + N'tab "q" ''s'' \ back 世界🎉', '', REPLICATE(CAST(N'x' AS NVARCHAR(MAX)), 20000), NULL, NULL, 5, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, N'x', '2023-01-01 00:00:00', 2.50,
+				0x41424344, 0x4142434445,
 				'2023-01-01 12:00:00.573605',
 				100
 			);
@@ -667,6 +680,7 @@ func insertTestData(ctx context.Context, t *testing.T, db *sqlx.DB, tableName st
 			col_image, col_hierarchyid, col_sql_variant,
 			col_int_nullable, col_varchar_nullable, col_datetime2_nullable,
 				col_tinyint_edge, col_smallint_edge, col_int_edge, col_bigint_edge, col_decimal_38_0, col_decimal_38_38, col_money_edge, col_smallmoney_edge, col_float_max, col_float_tiny, col_real_max, col_date_edge, col_datetime_edge, col_datetime2_edge, col_dto_edge, col_smalldt_edge, col_time_edge, col_nvarchar_special, col_varchar_empty, col_nvarchar_max, col_bit_nullable, col_null_to_val, col_val_to_null, col_null_stay, col_null_bigint, col_null_decimal, col_null_float, col_null_nvarchar, col_null_date, col_null_datetime2, col_null_uniqueid, col_val_to_null_nvarchar, col_val_to_null_datetime2, col_val_to_null_decimal,
+			col_binary, col_varbinary,
 			created_at,
 			excludedColumn
 		) VALUES (
@@ -683,6 +697,7 @@ func insertTestData(ctx context.Context, t *testing.T, db *sqlx.DB, tableName st
 			hierarchyid::Parse('/1/1/'), CAST('variant_base' AS sql_variant),
 			NULL, NULL, NULL,
 			0, -32768, -2147483648, -9223372036854775808, 99999999999999999999999999999999999999, 0.99999999999999999999999999999999999999, -922337203685477.5808, -214748.3648, 1.7976931348623157E+308, 2.2250738585072014E-308, 3.4028234E+38, '0001-01-01', '1753-01-01 00:00:00', '0001-01-01 00:00:00', '2024-06-15 10:30:00 +14:00', '1900-01-01 00:00:00', '00:00:00', N'line1' + NCHAR(10) + N'line2' + NCHAR(9) + N'tab "q" ''s'' \ back 世界🎉', '', REPLICATE(CAST(N'x' AS NVARCHAR(MAX)), 20000), NULL, NULL, 5, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, N'x', '2023-01-01 00:00:00', 2.50,
+			0x41424344, 0x4142434445,
 			'2023-01-01 12:00:00.573605',
 			200
 		);
@@ -742,6 +757,8 @@ var ExpectedMSSQLData = map[string]interface{}{
 	"col_image":                 "CCCC",
 	"col_hierarchyid":           "5ac0",
 	"col_sql_variant":           "variant_base",
+	"col_binary":                "ABCD",
+	"col_varbinary":             "ABCDE",
 	"col_tinyint_edge":          int32(0),
 	"col_smallint_edge":         int32(-32768),
 	"col_int_edge":              int32(-2147483648),
@@ -821,6 +838,8 @@ var ExpectedUpdatedMSSQLData = map[string]interface{}{
 	"col_image":       "CCCC",
 	"col_hierarchyid": "5ac0",
 	"col_sql_variant": "variant_base",
+	"col_binary":      "EFGH",
+	"col_varbinary":   "F",
 
 	"col_int_nullable":       int32(123),
 	"col_varchar_nullable":   "nullable updated",
@@ -902,6 +921,8 @@ var MSSQLToDestinationSchema = map[string]string{
 	"col_image":                 "string",
 	"col_hierarchyid":           "string",
 	"col_sql_variant":           "string",
+	"col_binary":                "string",
+	"col_varbinary":             "string",
 	"col_int_nullable":          "int",
 	"col_varchar_nullable":      "string",
 	"col_datetime2_nullable":    "timestamp",

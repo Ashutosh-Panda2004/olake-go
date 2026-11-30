@@ -643,6 +643,9 @@ type S3TestVariant struct {
 	// FilterConfig is the filter every sync of the variant runs with. XML infers every column
 	// as a string, so its conditions stay string-only or they match no row at all.
 	FilterConfig string
+	// SourceConfig replaces these top-level keys of the variant's source.json before every
+	// sync. A parser block is replaced whole, so it must carry every field it sets.
+	SourceConfig map[string]any
 }
 
 // S3TestVariants lists every source format covered by TestS3Integration.
@@ -672,6 +675,41 @@ var S3TestVariants = []S3TestVariant{
 		ExpectedRowData:          expectedJSONData,
 		WriterExpectedData:       textWriterExpectedData,
 		FilterConfig:             S3FilterConfig,
+	},
+	{
+		// The CSV variant with ";" between the cells. The csv block is set whole: an omitted
+		// has_header would read as false.
+		Name:                     "CSVSemicolon",
+		DataFormat:               "csv",
+		PlainExt:                 ".csv",
+		Gzipped:                  true,
+		BuildFile:                buildCSVSemicolonFile,
+		BuildEvolvedFile:         buildEvolvedCSVSemicolonFile,
+		DestinationSchema:        S3CSVToDestinationSchema,
+		UpdatedDestinationSchema: S3CSVUpdatedDestinationSchema,
+		ExpectedRowData:          expectedCSVData,
+		WriterExpectedData:       textWriterExpectedData,
+		FilterConfig:             S3FilterConfig,
+		SourceConfig: map[string]any{
+			"csv": map[string]any{"delimiter": ";", "has_header": true, "skip_rows": 0, "quote_character": "\""},
+		},
+	},
+	{
+		// The JSON variant as one array per file, not one record per line.
+		Name:                     "JSONArray",
+		DataFormat:               "json",
+		PlainExt:                 ".json",
+		Gzipped:                  true,
+		BuildFile:                buildJSONArrayFile,
+		BuildEvolvedFile:         buildEvolvedJSONArrayFile,
+		DestinationSchema:        S3JSONToDestinationSchema,
+		UpdatedDestinationSchema: S3JSONUpdatedDestinationSchema,
+		ExpectedRowData:          expectedJSONData,
+		WriterExpectedData:       textWriterExpectedData,
+		FilterConfig:             S3FilterConfig,
+		SourceConfig: map[string]any{
+			"json": map[string]any{"line_delimited": false},
+		},
 	},
 	{
 		// Identical to Parquet except streaming_enabled=false: every sync loads whole files
@@ -788,6 +826,23 @@ func (v S3TestVariant) applyParquetStreamingMode(t *testing.T, config *testutils
 	t.Logf("parquet source streaming_enabled=%t for upcoming syncs", v.ParquetStreaming)
 }
 
+// applySourceConfig sets the variant's SourceConfig keys in this config's source.json.
+func (v S3TestVariant) applySourceConfig(t *testing.T, config *testutils.TestConfig) {
+	t.Helper()
+	if len(v.SourceConfig) == 0 {
+		return
+	}
+	path := config.GetFilePath("source.json")
+	data, err := os.ReadFile(path)
+	require.NoError(t, err, "failed to read %s", path)
+	var source map[string]any
+	require.NoError(t, json.Unmarshal(data, &source), "failed to parse %s", path)
+	maps.Copy(source, v.SourceConfig)
+	data, err = json.MarshalIndent(source, "", "  ")
+	require.NoError(t, err, "failed to render %s", path)
+	require.NoError(t, os.WriteFile(path, data, 0o600), "failed to write %s", path)
+}
+
 // ExecuteQueryFactory returns the harness ExecuteQuery hook for one S3 format variant.
 // Unlike database drivers, operations here manage files in the shared source bucket under
 // the variant's path prefix: "create" ensures the bucket exists, "add" seeds the stream,
@@ -803,6 +858,7 @@ func ExecuteQueryFactory(variant S3TestVariant, cfg *integration.TestHandler) fu
 		// the expectations are merged here, before the first verification of the block.
 		variant.applyWriterExpectations(cfg)
 		variant.applyParquetStreamingMode(t, conf)
+		variant.applySourceConfig(t, conf)
 
 		src := variant.source(t, conf)
 		prefix := src.prefix + "/" + conf.GetTableName() + "/"
@@ -910,20 +966,21 @@ func mixedValue(id int64) (csvCell, jsonToken string) {
 
 func buildCSVFile(t *testing.T, startID int64, vals rowValues, excluded []string) []byte {
 	evolvedColumnExcluded(t, excluded)
-	return csvFile(startID, vals, false)
+	return csvFile(startID, vals, false, ",")
 }
 
 // buildEvolvedCSVFile is buildCSVFile plus evolvedColumn: a header the discovered schema
 // lacks, which the parser must stream through for the destination to evolve.
 func buildEvolvedCSVFile(t *testing.T, startID int64, vals rowValues, excluded []string) []byte {
-	return csvFile(startID, vals, !evolvedColumnExcluded(t, excluded))
+	return csvFile(startID, vals, !evolvedColumnExcluded(t, excluded), ",")
 }
 
-func csvFile(startID int64, vals rowValues, evolved bool) []byte {
+// csvFile builds the CSV file content with sep between the cells.
+func csvFile(startID int64, vals rowValues, evolved bool, sep string) []byte {
 	var b strings.Builder
-	b.WriteString("id,str_col,bool_col,float_col,int_col,mixed_col,null_col,date_col,ts_col,ts_milli_col,ts_micro_col,ts_nano_col,int_big_col,float_max_col,float_tiny_col,ts_edge_col,ts_offset_col,str_special_col," + excludedColumn)
+	b.WriteString(strings.ReplaceAll("id,str_col,bool_col,float_col,int_col,mixed_col,null_col,date_col,ts_col,ts_milli_col,ts_micro_col,ts_nano_col,int_big_col,float_max_col,float_tiny_col,ts_edge_col,ts_offset_col,str_special_col,", ",", sep) + excludedColumn)
 	if evolved {
-		b.WriteString("," + evolvedColumn)
+		b.WriteString(sep + evolvedColumn)
 	}
 	b.WriteString("\n")
 	for i := int64(0); i < rowsPerFile; i++ {
@@ -931,7 +988,7 @@ func csvFile(startID int64, vals rowValues, evolved bool) []byte {
 		mixed, _ := mixedValue(id)
 		// null_col is the empty cell after mixed_col: CSV cannot omit a column, so an
 		// empty value is how the variant spells null.
-		b.WriteString(fmt.Sprintf("%d,%s,%t,%v,%d,%s,,%s,%s,%s,%s,%s,%d,%v,%v,%s,%s,%s,%s",
+		b.WriteString(fmt.Sprintf(strings.ReplaceAll("%d,%s,%t,%v,%d,%s,,%s,%s,%s,%s,%s,%d,%v,%v,%s,%s,%s,%s", ",", sep),
 			id, vals.Str, vals.Bool, vals.Float, vals.Int64, mixed,
 			vals.TS.UTC().Format(time.DateOnly),
 			vals.TS.Format(time.RFC3339),
@@ -943,11 +1000,36 @@ func csvFile(startID int64, vals rowValues, evolved bool) []byte {
 			`"`+strings.ReplaceAll(vals.Special, `"`, `""`)+`"`,
 			excludedColumnValue))
 		if evolved {
-			b.WriteString("," + evolvedColumnValue)
+			b.WriteString(sep + evolvedColumnValue)
 		}
 		b.WriteString("\n")
 	}
 	return []byte(b.String())
+}
+
+// buildCSVSemicolonFile is buildCSVFile with ";" between the cells.
+func buildCSVSemicolonFile(t *testing.T, startID int64, vals rowValues, excluded []string) []byte {
+	evolvedColumnExcluded(t, excluded)
+	return csvFile(startID, vals, false, ";")
+}
+
+func buildEvolvedCSVSemicolonFile(t *testing.T, startID int64, vals rowValues, excluded []string) []byte {
+	return csvFile(startID, vals, !evolvedColumnExcluded(t, excluded), ";")
+}
+
+// buildJSONArrayFile renders the records buildJSONLFile does as one JSON array.
+func buildJSONArrayFile(t *testing.T, startID int64, vals rowValues, excluded []string) []byte {
+	return jsonArray(buildJSONLFile(t, startID, vals, excluded))
+}
+
+func buildEvolvedJSONArrayFile(t *testing.T, startID int64, vals rowValues, excluded []string) []byte {
+	return jsonArray(buildEvolvedJSONLFile(t, startID, vals, excluded))
+}
+
+// jsonArray wraps line-delimited records in one array.
+func jsonArray(lines []byte) []byte {
+	records := strings.Split(strings.TrimSpace(string(lines)), "\n")
+	return []byte("[\n" + strings.Join(records, ",\n") + "\n]\n")
 }
 
 func buildJSONLFile(t *testing.T, startID int64, vals rowValues, excluded []string) []byte {

@@ -62,7 +62,11 @@ const (
 			{"name":"string_empty","type":"string"},
 			{"name":"string_special","type":"string"},
 			{"name":"union_val_to_null_int","type":["null","int"]},
-			{"name":"union_val_to_null_string","type":["null","string"]}
+			{"name":"union_val_to_null_string","type":["null","string"]},
+			{"name":"record_value","type":{"type":"record","name":"nested_rec","fields":[{"name":"a","type":"int"},{"name":"b","type":"string"}]}},
+			{"name":"array_value","type":{"type":"array","items":"int"}},
+			{"name":"map_value","type":{"type":"map","values":"string"}},
+			{"name":"enum_value","type":{"type":"enum","name":"color","symbols":["RED","GREEN","BLUE"]}}
 		]
 	}`
 
@@ -93,7 +97,11 @@ const (
 			{"name":"string_empty","type":"string"},
 			{"name":"string_special","type":"string"},
 			{"name":"union_val_to_null_int","type":["null","int"]},
-			{"name":"union_val_to_null_string","type":["null","string"]}
+			{"name":"union_val_to_null_string","type":["null","string"]},
+			{"name":"record_value","type":{"type":"record","name":"nested_rec","fields":[{"name":"a","type":"int"},{"name":"b","type":"string"}]}},
+			{"name":"array_value","type":{"type":"array","items":"int"}},
+			{"name":"map_value","type":{"type":"map","values":"string"}},
+			{"name":"enum_value","type":{"type":"enum","name":"color","symbols":["RED","GREEN","BLUE"]}}
 		]
 	}`
 )
@@ -142,6 +150,10 @@ var (
 		"string_special":           "line1\nline2\ttab \"q\" 's' \\ back 世界🎉",
 		"union_val_to_null_int":    map[string]interface{}{"int": int32(5)},
 		"union_val_to_null_string": map[string]interface{}{"string": "x"},
+		"record_value":             map[string]interface{}{"a": int32(1), "b": "x"},
+		"array_value":              []interface{}{int32(1), int32(2)},
+		"map_value":                map[string]interface{}{"k": "v"},
+		"enum_value":               "GREEN",
 	}
 
 	avroFilterValue = map[string]interface{}{
@@ -167,6 +179,10 @@ var (
 		"string_special":           "line1\nline2\ttab \"q\" 's' \\ back 世界🎉",
 		"union_val_to_null_int":    map[string]interface{}{"int": int32(5)},
 		"union_val_to_null_string": map[string]interface{}{"string": "x"},
+		"record_value":             map[string]interface{}{"a": int32(1), "b": "x"},
+		"array_value":              []interface{}{int32(1), int32(2)},
+		"map_value":                map[string]interface{}{"k": "v"},
+		"enum_value":               "GREEN",
 	}
 
 	avroUpdatedValue = map[string]interface{}{
@@ -193,6 +209,10 @@ var (
 		"string_special":           "",
 		"union_val_to_null_int":    nil,
 		"union_val_to_null_string": nil,
+		"record_value":             map[string]interface{}{"a": int32(2), "b": "y"},
+		"array_value":              []interface{}{int32(3)},
+		"map_value":                map[string]interface{}{"k2": "v2"},
+		"enum_value":               "BLUE",
 	}
 )
 
@@ -840,6 +860,10 @@ var ExpectedKafkaAvroData = map[string]interface{}{
 	"string_special":           "line1\nline2\ttab \"q\" 's' \\ back 世界🎉",
 	"union_val_to_null_int":    int32(5),
 	"union_val_to_null_string": "x",
+	"record_value":             `{"a":1,"b":"x"}`,
+	"array_value":              "[1,2]",
+	"map_value":                "v",
+	"enum_value":               "GREEN",
 }
 
 var ExpectedKafkaUpdatedAvroData = map[string]interface{}{
@@ -865,6 +889,10 @@ var ExpectedKafkaUpdatedAvroData = map[string]interface{}{
 	"string_special":           "",
 	"union_val_to_null_int":    nil,
 	"union_val_to_null_string": nil,
+	"record_value":             `{"a":2,"b":"y"}`,
+	"array_value":              "[3]",
+	"map_value":                "v2",
+	"enum_value":               "BLUE",
 }
 
 var KafkaToDestinationAvroSchema = map[string]string{
@@ -889,6 +917,10 @@ var KafkaToDestinationAvroSchema = map[string]string{
 	"string_special":           "string",
 	"union_val_to_null_int":    "int",
 	"union_val_to_null_string": "string",
+	"record_value":             "string",
+	"array_value":              "string",
+	"map_value":                "string",
+	"enum_value":               "string",
 }
 
 var UpdatedKafkaToDestinationAvroSchema = map[string]string{
@@ -914,6 +946,10 @@ var UpdatedKafkaToDestinationAvroSchema = map[string]string{
 	"string_special":           "string",
 	"union_val_to_null_int":    "int",
 	"union_val_to_null_string": "string",
+	"record_value":             "string",
+	"array_value":              "string",
+	"map_value":                "string",
+	"enum_value":               "string",
 }
 
 var ExpectedKafkaDefaultCDCColumnsSchema = map[string]string{
