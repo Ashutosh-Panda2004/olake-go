@@ -204,7 +204,11 @@ func (th *TestHandler) tables() []TableSpec {
 	specs := make([]TableSpec, 0, len(th.Tables))
 	base := th.Tables[th.Driver]
 	for _, key := range slices.Sorted(maps.Keys(th.Tables)) {
-		spec := *th.Tables[key]
+		entry := th.Tables[key]
+		if entry == nil {
+			panic(fmt.Sprintf("integration.TestHandler has a nil table %q: build it with integration.NewHandler(t, cfg, map[string]*TableSpec{...}), which rejects nil entries", key))
+		}
+		spec := *entry
 		spec.Key = key
 		if base != nil && key != th.Driver {
 			spec.inheritFrom(base)
