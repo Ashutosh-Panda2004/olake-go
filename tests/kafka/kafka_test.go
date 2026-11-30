@@ -217,6 +217,9 @@ func TestKafkaUpsert(t *testing.T) {
 				newTestHandler = kafkaJSONBaseConfig
 			}
 			cfg := newTestHandler(t)
+			// The upsert operations write the same messages to every topic and carry no per-table
+			// values, so upsert runs on the first table only; the Sync tests cover several tables.
+			cfg.Tables = map[string]*integration.TableSpec{cfg.Driver: cfg.Tables[cfg.Driver]}
 			cfg.DedupKeys = tc.dedup
 			cfg.UpsertAddOp = tc.add
 			cfg.UpsertUpdateOp = tc.update
