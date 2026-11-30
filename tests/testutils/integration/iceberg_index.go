@@ -129,8 +129,8 @@ func (th *TestHandler) prepareTableIndexSync(ctx context.Context, t *testing.T, 
 // applyCDCUpdate runs evolve-schema (adds includedColumn) then update, matching the main CDC suite.
 func (th *TestHandler) applyCDCUpdate(ctx context.Context, t *testing.T) {
 	t.Helper()
-	th.TestConfig.ExecuteQuery(ctx, t, th.TestConfig, "evolve-schema")
-	th.TestConfig.ExecuteQuery(ctx, t, th.TestConfig, "update")
+	th.TestConfig.ExecuteQuery(ctx, t, th.TestConfig, th.Driver, "evolve-schema")
+	th.TestConfig.ExecuteQuery(ctx, t, th.TestConfig, th.Driver, "update")
 }
 
 // testIcebergEqToPosConversion tests conversion of equality delete files to positional delete files
@@ -165,7 +165,7 @@ func (th *TestHandler) testIcebergEqToPosConversion(ctx context.Context, t *test
 	require.Equal(t, int64(1), countByOpType(ctx, t, spark, fullTableName, "u"), "expected 1 updated row before conversion")
 
 	// Step 2: CDC insert with positional deletes (triggers eq -> pos conversion)
-	th.TestConfig.ExecuteQuery(ctx, t, th.TestConfig, "insert")
+	th.TestConfig.ExecuteQuery(ctx, t, th.TestConfig, th.Driver, "insert")
 
 	if err := setUpdateType(th.TestConfig, th.Namespace, testTable, "pos"); err != nil {
 		return fmt.Errorf("failed setting delete type: %w", err)
@@ -266,7 +266,7 @@ func (th *TestHandler) testIcebergRebuildIndexFromScratch(ctx context.Context, t
 // update left out. TestDiscover checks what discover offers with the option on.
 func (th *TestHandler) TestUnchangedToastRecovery(t *testing.T) {
 	ctx := t.Context()
-	testTable := th.GetTableName()
+	testTable := th.TableName(th.Driver)
 	require.NoError(t, enablePreserveToastValues(th.TestConfig), "failed enabling preserve_toast_values")
 
 	toastValue := strings.Repeat("t", ToastValueLength)
@@ -286,12 +286,12 @@ func (th *TestHandler) TestUnchangedToastRecovery(t *testing.T) {
 			// DestinationDB is set once the catalog is rendered for this suite
 			fullTableName := fmt.Sprintf("%s.%s.%s", testutils.IcebergCatalog, th.TestConfig.DestinationDB, testTable)
 
-			require.NoError(t, th.runSyncAndVerify(ctx, t, testTable, false, "iceberg", "", "r",
+			require.NoError(t, th.runSyncAndVerify(ctx, t, th.tables()[0], false, "iceberg", "", "r",
 				map[string]interface{}{"col_toast": toastValue}, false))
 
 			// the update does not touch col_toast, so Postgres leaves it out of the change
-			th.TestConfig.ExecuteQuery(ctx, t, th.TestConfig, "evolve-schema")
-			require.NoError(t, th.runSyncAndVerify(ctx, t, testTable, true, "iceberg", "update", "u",
+			th.TestConfig.ExecuteQuery(ctx, t, th.TestConfig, th.Driver, "evolve-schema")
+			require.NoError(t, th.runSyncAndVerify(ctx, t, th.tables()[0], true, "iceberg", "update", "u",
 				map[string]interface{}{"col_toast": toastValue}, true))
 
 			require.Greaterf(t, countDeleteFilesByFormat(ctx, t, getSparkSession(ctx, t), fullTableName, 1, tc.deleteFormat), int64(0),
@@ -303,7 +303,7 @@ func (th *TestHandler) TestUnchangedToastRecovery(t *testing.T) {
 		t.Logf("keeping %s source data for UnchangedToastRecovery as (%s) is set", th.Driver, testutils.KeepTestDataEnvVar)
 		return
 	}
-	th.ExecuteQuery(ctx, t, th.TestConfig, "drop")
+	th.ExecuteQuery(ctx, t, th.TestConfig, th.Driver, "drop")
 }
 
 // enablePreserveToastValues turns preserve_toast_values on in the suite's own copy of source.json.
@@ -322,7 +322,7 @@ func enablePreserveToastValues(config *testutils.TestConfig) error {
 // the op type the source emitted: only ResolveUpsertOp streams have create vs update resolved from the index.
 func (th *TestHandler) TestIcebergPosIncremental(t *testing.T) {
 	ctx := t.Context()
-	testTable := th.GetTableName()
+	testTable := th.TableName(th.Driver)
 
 	writerTypes := []struct {
 		name     string
@@ -341,7 +341,7 @@ func (th *TestHandler) TestIcebergPosIncremental(t *testing.T) {
 		t.Logf("keeping %s source data for PosIncremental as (%s) is set", th.Driver, testutils.KeepTestDataEnvVar)
 		return
 	}
-	th.ExecuteQuery(ctx, t, th.TestConfig, "drop")
+	th.ExecuteQuery(ctx, t, th.TestConfig, th.Driver, "drop")
 }
 
 // testIcebergPosIncrementalInsert full-loads the seed rows in pos mode, then syncs one inserted row incrementally.
@@ -363,7 +363,7 @@ func (th *TestHandler) testIcebergPosIncrementalInsert(ctx context.Context, t *t
 		return err
 	}
 
-	th.TestConfig.ExecuteQuery(ctx, t, th.TestConfig, "insert")
+	th.TestConfig.ExecuteQuery(ctx, t, th.TestConfig, th.Driver, "insert")
 	if err := th.runIcebergSync(ctx, t, "incremental sync", true); err != nil {
 		return err
 	}

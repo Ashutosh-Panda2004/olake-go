@@ -12,6 +12,7 @@ import (
 
 	"github.com/apache/arrow-go/v18/arrow"
 	"github.com/datazip-inc/olake/tests/testutils"
+	"github.com/datazip-inc/olake/tests/testutils/integration"
 	"github.com/datazip-inc/olake/tests/testutils/require"
 	"github.com/jmoiron/sqlx"
 	_ "github.com/microsoft/go-mssqldb"
@@ -46,7 +47,7 @@ func execCDCMetadata(ctx context.Context, t *testing.T, db *sqlx.DB, query strin
 	return err
 }
 
-func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig, operation string) {
+func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig, tableKey, operation string) {
 	t.Helper()
 
 	// The suite picks the database, not just the table: separate tables still race on DDL like
@@ -71,7 +72,7 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 	}()
 
 	// integration test uses only one stream for testing
-	integrationTestTable := conf.GetTableName()
+	integrationTestTable := conf.TableName(tableKey)
 
 	// A capture instance is SQL Server’s logical CDC stream for a table.
 	captureInstance := fmt.Sprintf("dbo_%s", integrationTestTable)
@@ -220,76 +221,18 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 		require.NoError(t, err, "failed to clean integration test table")
 
 	case "add":
-		insertTestData(ctx, t, db, integrationTestTable)
+		insertTestData(ctx, t, db, integrationTestTable, "varchar_val")
+
+	case "add_two":
+		// the second table's add: the same rows with its own varchar value
+		insertTestData(ctx, t, db, integrationTestTable, "varchar_val_two")
 
 	case "insert":
-		insertOne := fmt.Sprintf(`
-			INSERT INTO dbo.%s (
-				id_cursor, col_cursor_decimal,
-				col_tinyint, col_smallint, col_int, col_bigint,
-				col_decimal, col_numeric, col_smallmoney, col_money,
-				col_float, col_real, col_bit,
-				col_char, col_varchar, col_text, col_nchar, col_nvarchar, col_ntext,
-				col_date, col_time, col_smalldatetime, col_datetime, col_datetime2, col_datetimeoffset,
-				col_uniqueidentifier,
-				col_xml, col_sysname,
-				col_image, col_hierarchyid, col_sql_variant,
-				col_int_nullable, col_varchar_nullable, col_datetime2_nullable,
-				created_at,
-				excludedColumn
-			) VALUES (
-				6, 6,
-				3, 5, 10, 19,
-				123.50, 10.12500, 1.2500, 2.5000,
-				123.50, 12.50, 1,
-				'char_val__', 'varchar_val', 'text_val', N'nchar_val_', N'nvarchar_val', N'ntext_val',
-				'2023-01-01', '12:00:00', '2023-01-01 12:00:00', '2023-01-01 12:00:00',
-				'2023-01-01 12:00:00.573605', '2023-01-01 12:00:00.573605 +00:00',
-				'123e4567-e89b-12d3-a456-426614174000',
-				'<xml>test</xml>', 'sysname_val',
-				0x43434343,
-				hierarchyid::Parse('/1/1/'), CAST('variant_base' AS sql_variant),
-				NULL, NULL, NULL,
-				'2023-01-01 12:00:00.573605',
-				101
-			);
-		`, integrationTestTable)
-		_, err := db.ExecContext(ctx, insertOne)
-		require.NoError(t, err, "failed to insert CDC row")
+		insertCDCRows(ctx, t, db, integrationTestTable, "varchar_val")
 
-		filteredQuery := fmt.Sprintf(`
-			INSERT INTO dbo.%s (
-					id_cursor, col_cursor_decimal,
-					col_tinyint, col_smallint, col_int, col_bigint,
-					col_decimal, col_numeric, col_smallmoney, col_money,
-					col_float, col_real, col_bit,
-					col_char, col_varchar, col_text, col_nchar, col_nvarchar, col_ntext,
-					col_date, col_time, col_smalldatetime, col_datetime, col_datetime2, col_datetimeoffset,
-					col_uniqueidentifier,
-					col_xml, col_sysname,
-					col_image, col_hierarchyid, col_sql_variant,
-					col_int_nullable, col_varchar_nullable, col_datetime2_nullable,
-					created_at,
-					excludedColumn
-				) VALUES (
-					6, 9999999999999999.9999,
-					3, 5, 10, 19,
-					239835.89, 10.12500, 1.2500, 2.5000,
-					123.50, 12.50, 1,
-					'char_val__', 'varchar_val', 'text_val', N'nchar_val_', N'nvarchar_val', N'ntext_val',
-					'2023-01-01', '12:00:00', '2023-01-01 12:00:00', '2023-01-01 12:00:00',
-					'2023-01-01 12:00:00.573605', '2023-01-01 12:00:00.573605 +00:00',
-					'123e4567-e89b-12d3-a456-426614174000',
-					'<xml>test</xml>', 'sysname_val',
-					0x43434343,
-					hierarchyid::Parse('/1/1/'), CAST('variant_base' AS sql_variant),
-					NULL, NULL, NULL,
-					'2023-01-01 12:00:00.573605',
-					101
-			);
-		`, integrationTestTable)
-		_, err = db.ExecContext(ctx, filteredQuery)
-		require.NoError(t, err, "failed to insert filtered CDC row")
+	case "insert_two":
+		// the second table's insert: the same row with its own varchar value
+		insertCDCRows(ctx, t, db, integrationTestTable, "varchar_val_two")
 
 	case "insert_2pc":
 		insertTwo := fmt.Sprintf(`
@@ -325,30 +268,11 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 		require.NoError(t, err2, "failed to insert CDC row (insert_2pc)")
 
 	case "update":
-		updateRow := fmt.Sprintf(`
-			UPDATE dbo.%s SET
-				id_cursor = 100,
-				col_cursor_decimal = NULL,
-				col_bigint = 20,
-				col_decimal = 543.25,
-				col_money = 922337203685477.5807,
-				col_real = 321.0,
-				col_bit = 0,
-				col_varchar = 'updated varchar',
-				col_datetime2 = '2024-07-01 15:30:00.573605',
-				col_datetimeoffset = '2024-07-01 15:30:00.573605 +00:00',
-				col_uniqueidentifier = '00000000-0000-0000-0000-000000000000',
-				col_xml = '<xml>updated</xml>',
-				col_sysname = 'updated_sysname',
-				col_int_nullable = 123,
-				col_varchar_nullable = 'nullable updated',
-				col_datetime2_nullable = '2024-07-01 15:30:00.573605',
-				created_at = '2024-07-01 15:30:00.573605',
-				excludedColumn = 102
-			WHERE id = 1;
-		`, integrationTestTable)
-		_, err := db.ExecContext(ctx, updateRow)
-		require.NoError(t, err, "failed to update CDC row")
+		updateCDCRow(ctx, t, db, integrationTestTable, "updated varchar")
+
+	case "update_table2":
+		// the second table's update: the same change with its own varchar value
+		updateCDCRow(ctx, t, db, integrationTestTable, "updated varchar two")
 
 	case "delete":
 		_, err := db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM dbo.%s WHERE id = 6;`, integrationTestTable))
@@ -365,7 +289,7 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 	}
 
 	switch operation {
-	case "add", "insert", "insert_2pc", "update", "delete":
+	case "add", "add_two", "insert", "insert_two", "insert_2pc", "update", "update_table2", "delete":
 		waitForCDCCapture(ctx, t, db)
 	}
 }
@@ -540,7 +464,108 @@ func waitForCDCCapture(ctx context.Context, t *testing.T, db *sqlx.DB) {
 	t.Logf("waitForCDCCapture: max LSN did not advance within %v (capture job may have already scanned the change); proceeding", timeout)
 }
 
-func insertTestData(ctx context.Context, t *testing.T, db *sqlx.DB, tableName string) {
+// insertCDCRows inserts the row the CDC insert case syncs, with varcharVal in col_varchar, and a row the filter drops.
+func insertCDCRows(ctx context.Context, t *testing.T, db *sqlx.DB, tableName, varcharVal string) {
+	t.Helper()
+	insertOne := fmt.Sprintf(`
+		INSERT INTO dbo.%s (
+			id_cursor, col_cursor_decimal,
+			col_tinyint, col_smallint, col_int, col_bigint,
+			col_decimal, col_numeric, col_smallmoney, col_money,
+			col_float, col_real, col_bit,
+			col_char, col_varchar, col_text, col_nchar, col_nvarchar, col_ntext,
+			col_date, col_time, col_smalldatetime, col_datetime, col_datetime2, col_datetimeoffset,
+			col_uniqueidentifier,
+			col_xml, col_sysname,
+			col_image, col_hierarchyid, col_sql_variant,
+			col_int_nullable, col_varchar_nullable, col_datetime2_nullable,
+			created_at,
+			excludedColumn
+		) VALUES (
+			6, 6,
+			3, 5, 10, 19,
+			123.50, 10.12500, 1.2500, 2.5000,
+			123.50, 12.50, 1,
+			'char_val__', '%[2]s', 'text_val', N'nchar_val_', N'nvarchar_val', N'ntext_val',
+			'2023-01-01', '12:00:00', '2023-01-01 12:00:00', '2023-01-01 12:00:00',
+			'2023-01-01 12:00:00.573605', '2023-01-01 12:00:00.573605 +00:00',
+			'123e4567-e89b-12d3-a456-426614174000',
+			'<xml>test</xml>', 'sysname_val',
+			0x43434343,
+			hierarchyid::Parse('/1/1/'), CAST('variant_base' AS sql_variant),
+			NULL, NULL, NULL,
+			'2023-01-01 12:00:00.573605',
+			101
+		);
+	`, tableName, varcharVal)
+	_, err := db.ExecContext(ctx, insertOne)
+	require.NoError(t, err, "failed to insert CDC row")
+
+	filteredQuery := fmt.Sprintf(`
+		INSERT INTO dbo.%s (
+				id_cursor, col_cursor_decimal,
+				col_tinyint, col_smallint, col_int, col_bigint,
+				col_decimal, col_numeric, col_smallmoney, col_money,
+				col_float, col_real, col_bit,
+				col_char, col_varchar, col_text, col_nchar, col_nvarchar, col_ntext,
+				col_date, col_time, col_smalldatetime, col_datetime, col_datetime2, col_datetimeoffset,
+				col_uniqueidentifier,
+				col_xml, col_sysname,
+				col_image, col_hierarchyid, col_sql_variant,
+				col_int_nullable, col_varchar_nullable, col_datetime2_nullable,
+				created_at,
+				excludedColumn
+			) VALUES (
+				6, 9999999999999999.9999,
+				3, 5, 10, 19,
+				239835.89, 10.12500, 1.2500, 2.5000,
+				123.50, 12.50, 1,
+				'char_val__', 'varchar_val', 'text_val', N'nchar_val_', N'nvarchar_val', N'ntext_val',
+				'2023-01-01', '12:00:00', '2023-01-01 12:00:00', '2023-01-01 12:00:00',
+				'2023-01-01 12:00:00.573605', '2023-01-01 12:00:00.573605 +00:00',
+				'123e4567-e89b-12d3-a456-426614174000',
+				'<xml>test</xml>', 'sysname_val',
+				0x43434343,
+				hierarchyid::Parse('/1/1/'), CAST('variant_base' AS sql_variant),
+				NULL, NULL, NULL,
+				'2023-01-01 12:00:00.573605',
+				101
+		);
+	`, tableName)
+	_, err = db.ExecContext(ctx, filteredQuery)
+	require.NoError(t, err, "failed to insert filtered CDC row")
+}
+
+// updateCDCRow updates the row the CDC update case syncs, with updatedVarchar in col_varchar.
+func updateCDCRow(ctx context.Context, t *testing.T, db *sqlx.DB, tableName, updatedVarchar string) {
+	t.Helper()
+	updateRow := fmt.Sprintf(`
+		UPDATE dbo.%s SET
+			id_cursor = 100,
+			col_cursor_decimal = NULL,
+			col_bigint = 20,
+			col_decimal = 543.25,
+			col_money = 922337203685477.5807,
+			col_real = 321.0,
+			col_bit = 0,
+			col_varchar = '%[2]s',
+			col_datetime2 = '2024-07-01 15:30:00.573605',
+			col_datetimeoffset = '2024-07-01 15:30:00.573605 +00:00',
+			col_uniqueidentifier = '00000000-0000-0000-0000-000000000000',
+			col_xml = '<xml>updated</xml>',
+			col_sysname = 'updated_sysname',
+			col_int_nullable = 123,
+			col_varchar_nullable = 'nullable updated',
+			col_datetime2_nullable = '2024-07-01 15:30:00.573605',
+			created_at = '2024-07-01 15:30:00.573605',
+			excludedColumn = 102
+		WHERE id = 1;
+	`, tableName, updatedVarchar)
+	_, err := db.ExecContext(ctx, updateRow)
+	require.NoError(t, err, "failed to update CDC row")
+}
+
+func insertTestData(ctx context.Context, t *testing.T, db *sqlx.DB, tableName, varcharVal string) {
 	t.Helper()
 	for i := 1; i <= 5; i++ {
 		query := fmt.Sprintf(`
@@ -562,7 +587,7 @@ func insertTestData(ctx context.Context, t *testing.T, db *sqlx.DB, tableName st
 				3, 5, 10, 19,
 				123.50, 10.12500, 1.2500, 2.5000,
 				123.50, 12.50, 1,
-				'char_val__', 'varchar_val', 'text_val', N'nchar_val_', N'nvarchar_val', N'ntext_val',
+				'char_val__', '%[3]s', 'text_val', N'nchar_val_', N'nvarchar_val', N'ntext_val',
 				'2023-01-01', '12:00:00', '2023-01-01 12:00:00', '2023-01-01 12:00:00',
 				'2023-01-01 12:00:00.573605', '2023-01-01 12:00:00.573605 +00:00',
 				'123e4567-e89b-12d3-a456-426614174000',
@@ -573,7 +598,7 @@ func insertTestData(ctx context.Context, t *testing.T, db *sqlx.DB, tableName st
 				'2023-01-01 12:00:00.573605',
 				100
 			);
-		`, tableName, i)
+		`, tableName, i, varcharVal)
 		_, err := db.ExecContext(ctx, query)
 		require.NoError(t, err, "Failed to insert test data row %d", i)
 	}
@@ -665,6 +690,16 @@ var ExpectedMSSQLData = map[string]interface{}{
 	"col_hierarchyid": "5ac0",
 	"col_sql_variant": "variant_base",
 }
+
+// The second table's rows: the first table's with a different col_varchar.
+var ExpectedMSSQLDataTable2 = testutils.Override(ExpectedMSSQLData,
+	map[string]interface{}{"col_varchar": "varchar_val_two"})
+
+var ExpectedUpdatedMSSQLDataTable2 = testutils.Override(ExpectedUpdatedMSSQLData,
+	map[string]interface{}{"col_varchar": "updated varchar two"})
+
+// MSSQLOperationsTable2 is the source operations the second table runs in place of the scenario's.
+var MSSQLOperationsTable2 = map[string][]string{"add": {"add_two"}, "insert": {"insert_two"}, "update": {"update_table2"}}
 
 var ExpectedUpdatedMSSQLData = map[string]interface{}{
 	// ints
@@ -779,4 +814,27 @@ var MSSQLTypeMapping = map[string]string{
 	"string":        "string",
 	"timestamp":     "timestamp",
 	"tinyint":       "int",
+}
+
+// MSSQLSettingsTable2 is the second table's own partition regex, filter and excluded column. It partitions on a string
+// column; the first table partitions on an integer one. The filter and excluded column are the first table's, so
+// the shared expected rows still hold.
+var MSSQLSettingsTable2 = integration.TableSettings{
+	PartitionRegex:  "/{col_varchar,identity}",
+	ColumnToExclude: "excludedColumn",
+	FilterConfig: `{
+			"logical_operator": "And",
+			"conditions": [
+				{
+					"column": "col_decimal",
+					"operator": "<",
+					"value": 239834.89
+				},
+				{
+					"column": "created_at",
+					"operator": ">=",
+					"value": "2022-07-01T15:30:00.000+00:00"
+				}
+			]
+		}`,
 }

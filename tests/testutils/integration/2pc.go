@@ -17,18 +17,18 @@ import (
 func (th *TestHandler) Test2PCIntegration(t *testing.T) {
 	ctx := t.Context()
 
-	currentTestTable := th.GetTableName()
+	currentTestTable := th.TableName(th.Driver)
 
 	t.Run("Sync", func(t *testing.T) {
-		th.ExecuteQuery(ctx, t, th.TestConfig, "drop")
-		th.ExecuteQuery(ctx, t, th.TestConfig, "create")
-		th.ExecuteQuery(ctx, t, th.TestConfig, "clean")
-		th.ExecuteQuery(ctx, t, th.TestConfig, "add")
+		th.ExecuteQuery(ctx, t, th.TestConfig, th.Driver, "drop")
+		th.ExecuteQuery(ctx, t, th.TestConfig, th.Driver, "create")
+		th.ExecuteQuery(ctx, t, th.TestConfig, th.Driver, "clean")
+		th.ExecuteQuery(ctx, t, th.TestConfig, th.Driver, "add")
 
 		if err := th.IsolateDestinationDB(); err != nil {
 			t.Fatalf("failed to isolate the destination database in the catalog: %s", err)
 		}
-		if err := testutils.UpdateSelectedStreams(th.TestConfig, th.Namespace, th.PartitionRegex, th.FilterConfig, []string{currentTestTable}, []string{th.ColumnToExclude}); err != nil {
+		if err := th.selectTables(th.tables()[0]); err != nil {
 			t.Fatalf("failed to enable normalization and partition regex in the catalog: %s", err)
 		}
 		t.Logf("Enabled normalization and added partition regex in %s", th.Catalog())
@@ -65,7 +65,7 @@ func (th *TestHandler) Test2PCIntegration(t *testing.T) {
 			t.Logf("keeping %s 2PC sync test data (%s) is set", th.TestConfig.Driver, testutils.KeepTestDataEnvVar)
 			return
 		}
-		th.TestConfig.ExecuteQuery(ctx, t, th.TestConfig, "drop")
+		th.TestConfig.ExecuteQuery(ctx, t, th.TestConfig, th.Driver, "drop")
 		t.Logf("%s 2PC sync test cleanup", th.TestConfig.Driver)
 	})
 }
@@ -93,7 +93,7 @@ func (th *TestHandler) Iceberg2PCCDCRecovery(
 			operation:                "",
 			useState:                 false,
 			opSymbol:                 testutils.Ternary(th.TestConfig.Driver == string(constants.Kafka), "c", "r").(string),
-			expected:                 th.ExpectedData,
+			expected:                 th.ExpectedData(),
 			verifyNoDuplicates:       true,
 			expectedRowCountByOpType: 5,
 		},
@@ -102,7 +102,7 @@ func (th *TestHandler) Iceberg2PCCDCRecovery(
 			operation:                testutils.Ternary(th.TestConfig.Driver == string(constants.Kafka), "add", "insert").(string),
 			useState:                 true,
 			opSymbol:                 "c",
-			expected:                 th.ExpectedData,
+			expected:                 th.ExpectedData(),
 			preSetup:                 testutils.Ternary(th.TestConfig.Driver == string(constants.Kafka), []func(*testutils.TestConfig) error{}, []func(*testutils.TestConfig) error{testutils.SaveStateFile}).([]func(*testutils.TestConfig) error),
 			verifyNoDuplicates:       th.TestConfig.Driver == string(constants.Kafka),
 			expectedRowCountByOpType: 10,
@@ -117,7 +117,7 @@ func (th *TestHandler) Iceberg2PCCDCRecovery(
 			operation:                "insert_2pc",
 			useState:                 true,
 			opSymbol:                 "c",
-			expected:                 th.ExpectedData,
+			expected:                 th.ExpectedData(),
 			verifyNoDuplicates:       true,
 			expectedRowCountByOpType: int64(testutils.Ternary(th.TestConfig.Driver == string(constants.Kafka), 11, 1).(int)),
 			preSetup:                 testutils.Ternary(th.TestConfig.Driver == string(constants.Kafka), []func(*testutils.TestConfig) error{}, []func(*testutils.TestConfig) error{testutils.RestoreStateFile}).([]func(*testutils.TestConfig) error),
@@ -128,7 +128,7 @@ func (th *TestHandler) Iceberg2PCCDCRecovery(
 			name:                     "CDC - Post Recovery Sync",
 			useState:                 true,
 			opSymbol:                 "c",
-			expected:                 th.ExpectedData,
+			expected:                 th.ExpectedData(),
 			verifyNoDuplicates:       true,
 			expectedRowCountByOpType: int64(testutils.Ternary(th.TestConfig.Driver == string(constants.Kafka), 12, 2).(int)),
 		},
@@ -143,8 +143,8 @@ func (th *TestHandler) Iceberg2PCCDCRecovery(
 			}
 
 			if err := th.runSyncAndVerify(
-				ctx, t, testTable, tc.useState, "iceberg",
-				tc.operation, tc.opSymbol, tc.expected,
+				ctx, t, th.tables()[0], tc.useState, "iceberg",
+				tc.operation, tc.opSymbol, tc.expected[th.tables()[0].Key],
 				tc.name != "Full-Refresh",
 			); err != nil {
 				t.Fatalf("%s test failed: %v", tc.name, err)
@@ -195,7 +195,7 @@ func (th *TestHandler) Iceberg2PCIncrementalRecovery(
 			operation:                "",
 			useState:                 false,
 			opSymbol:                 "r",
-			expected:                 th.ExpectedData,
+			expected:                 th.ExpectedData(),
 			verifyNoDuplicates:       true,
 			expectedRowCountByOpType: 5,
 		},
@@ -204,7 +204,7 @@ func (th *TestHandler) Iceberg2PCIncrementalRecovery(
 			operation: "insert",
 			useState:  true,
 			opSymbol:  "u",
-			expected:  th.ExpectedData,
+			expected:  th.ExpectedData(),
 			preSetup: []func(*testutils.TestConfig) error{
 				testutils.SaveStateFile,
 			},
@@ -218,7 +218,7 @@ func (th *TestHandler) Iceberg2PCIncrementalRecovery(
 			operation:                "insert_2pc",
 			useState:                 true,
 			opSymbol:                 "u",
-			expected:                 th.ExpectedData,
+			expected:                 th.ExpectedData(),
 			verifyNoDuplicates:       true,
 			expectedRowCountByOpType: 1,
 			preSetup: []func(*testutils.TestConfig) error{
@@ -231,7 +231,7 @@ func (th *TestHandler) Iceberg2PCIncrementalRecovery(
 			name:                     "Incremental - Post Recovery Sync",
 			useState:                 true,
 			opSymbol:                 "u",
-			expected:                 th.ExpectedData,
+			expected:                 th.ExpectedData(),
 			verifyNoDuplicates:       true,
 			expectedRowCountByOpType: 2, // insert row + insert_2pc row, both unique by _olake_id
 		},
@@ -246,8 +246,8 @@ func (th *TestHandler) Iceberg2PCIncrementalRecovery(
 			}
 
 			if err := th.runSyncAndVerify(
-				ctx, t, testTable, tc.useState, "iceberg",
-				tc.operation, tc.opSymbol, tc.expected,
+				ctx, t, th.tables()[0], tc.useState, "iceberg",
+				tc.operation, tc.opSymbol, tc.expected[th.tables()[0].Key],
 				false,
 			); err != nil {
 				t.Fatalf("Incremental 2PC test %s failed: %v", tc.name, err)

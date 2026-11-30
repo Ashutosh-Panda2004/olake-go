@@ -25,7 +25,7 @@ const (
 // performance.TestHandler config and the perf operations below.
 var performanceCDCStreams = []string{"trips_cdc", "fhv_trips_cdc"}
 
-func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig, operation string) {
+func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig, tableKey, operation string) {
 	t.Helper()
 
 	config := conf.SourceBaseConfig
@@ -50,7 +50,7 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 	}()
 
 	// integration test uses only one stream for testing
-	integrationTestTable := conf.GetTableName()
+	integrationTestTable := conf.TableName(tableKey)
 	replicationSlot := config.Sub("update_method").String("replication_slot")
 	var query string
 
@@ -132,63 +132,21 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 		query = fmt.Sprintf("DELETE FROM %s", integrationTestTable)
 
 	case "add":
-		insertTestData(ctx, t, db, integrationTestTable)
+		insertTestData(ctx, t, db, integrationTestTable, "varchar_val")
 		return // Early return since we handle all inserts in the helper function
 
+	case "add_two":
+		// the second table's add: the same rows with its own varchar value
+		insertTestData(ctx, t, db, integrationTestTable, "varchar_val_two")
+		return
+
 	case "insert":
-		query = fmt.Sprintf(`
-			INSERT INTO %s (
-				col_cursor, col_cursor_decimal, col_bigint, col_bool, col_char, col_character,
-				col_character_varying, col_date, col_decimal,
-				col_double_precision, col_float4, col_int, col_int2,
-				col_integer, col_interval, col_json, col_jsonb,
-				col_name, col_numeric, col_real, col_text,
-				col_timestamp, col_timestamptz, col_uuid, col_varbit, col_xml,
-				col_point, col_polygon, col_circle, col_numeric_wide, col_numeric_rounded, col_numeric_tiny, col_numeric_rounded_wide,
-				excludedColumn
-			) VALUES (
-				6, 6, 123456789012345, TRUE, 'c', 'charac_val',
-				'varchar_val', '2023-01-01', 123.45,
-				123.456789, 123.45, 123, 123, 12345,
-				'1 hour', '{"key": "value"}', '{"key": "value"}',
-				'test_name', 123.45, 123.45, 'sample text',
-				'2023-01-01 12:00:00.573605', '2023-01-01 12:00:00.573605+00',
-				'123e4567-e89b-12d3-a456-426614174000', B'101010',
-				'<tag>value</tag>',
-				'(10.5,20.5)'::point,
-				'((0,0),(10,0),(10,10),(0,10),(0,0))'::polygon,
-				'<(5,5),3.5>'::circle, 12345678901234567890123456789012345678.12, 12345678, 0.00123, 1234567890123456789012345678901234567800000,
-				101
-			)`, integrationTestTable)
-		_, err := db.ExecContext(ctx, query)
-		require.NoError(t, err, "Failed to execute %s operation", operation)
-		// insert a filtered doc, it would be filtered out by the filter, won't be synced into the destination
-		filteredQuery := fmt.Sprintf(`
-			INSERT INTO %s (
-				col_cursor, col_cursor_decimal, col_bigint, col_bool, col_char, col_character,
-				col_character_varying, col_date, col_decimal,
-				col_double_precision, col_float4, col_int, col_int2,
-				col_integer, col_interval, col_json, col_jsonb,
-				col_name, col_numeric, col_real, col_text,
-				col_timestamp, col_timestamptz, col_uuid, col_varbit, col_xml,
-				col_point, col_polygon, col_circle, col_numeric_wide, col_numeric_rounded, col_numeric_tiny, col_numeric_rounded_wide,
-				excludedColumn
-			) VALUES (
-				-1, 9999999999999999.9999, 111111111111111, FALSE, 'x', 'filtered',
-				'filtered_val', '2021-06-15', 50.123,
-				50.123, 50.0, 0, 0, 0,
-				'0 hours', '{"filtered": true}', '{"filtered": true}',
-				'filtered_name', 50.123, 50.0, 'filtered text',
-				'2021-06-15 10:00:00', '2021-06-15 10:00:00+00',
-				'00000000-0000-0000-0000-000000000000', B'000000',
-				'<filtered>value</filtered>',
-				'(0.0,0.0)'::point,
-				'((0,0),(0,0),(0,0),(0,0),(0,0))'::polygon,
-				'<(0,0),0.0>'::circle, 0, 0, 0, 0,
-				200
-			)`, integrationTestTable)
-		_, err = db.ExecContext(ctx, filteredQuery)
-		require.NoError(t, err, "Failed to insert filtered test data row")
+		insertCDCRows(ctx, t, db, integrationTestTable, "varchar_val")
+		return
+
+	case "insert_two":
+		// the second table's insert: the same rows with its own varchar value
+		insertCDCRows(ctx, t, db, integrationTestTable, "varchar_val_two")
 		return
 
 	case "insert_2pc":
@@ -216,44 +174,11 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 			)`, integrationTestTable)
 
 	case "update":
-		query = fmt.Sprintf(`
-			UPDATE %s SET
-				col_bigint = 123456789012340,
-				col_bool = FALSE,
-				col_char = 'd',
-				col_character = 'update_val',
-				col_character_varying = 'updated val',
-				col_date = '2024-07-01',
-				col_decimal = 12345678901234.5678,
-				col_double_precision = 987.654321,
-				col_float4 = 543.21,
-				col_int = 321,
-				col_cursor = NULL,
-				col_cursor_decimal = NULL,
-				col_int2 = 321,
-				col_integer = 54321,
-				col_interval = '2 hours',
-				col_json = '{"new": "json"}',
-				col_jsonb = '{"new": "jsonb"}',
-				col_name = 'updated_name',
-				col_numeric = 321.00,
-				col_real = 321.00,
-				col_text = 'updated text',
-				col_timestamp = '2024-07-01 15:30:00.573605',
-				col_timestamptz = '2024-07-01 15:30:00.573605+00',
-				col_uuid = '00000000-0000-0000-0000-000000000000',
-				col_varbit = B'111000',
-				col_xml = '<updated>value</updated>',
-				col_point = '(15.5,25.5)'::point,
-				col_polygon = '((5,5),(15,5),(15,15),(5,15),(5,5))'::polygon,
-				col_circle = '<(10,10),5.5>'::circle,
-				col_numeric_wide = 98765432109876543210987654321098765432.98,
-				col_numeric_rounded = 87654321,
-				col_numeric_tiny = 0.00456,
-				col_numeric_rounded_wide = 9876543210987654321098765432109876543200000,
-				excludedColumn = 102,
-				includedColumn = 202
-			WHERE col_bigserial = 1`, integrationTestTable)
+		query = updateQuery(integrationTestTable, "updated val")
+
+	case "update_table2":
+		// the second table's update: the same change with its own varchar value
+		query = updateQuery(integrationTestTable, "updated val two")
 
 	case "delete":
 		query = fmt.Sprintf("DELETE FROM %s WHERE col_bigserial = 1", integrationTestTable)
@@ -334,8 +259,108 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 	require.NoError(t, err, "Failed to execute %s operation", operation)
 }
 
+// insertCDCRows inserts the row the CDC insert case syncs, with varcharVal in its varchar column, and a row the filter drops.
+func insertCDCRows(ctx context.Context, t *testing.T, db *sqlx.DB, tableName, varcharVal string) {
+	t.Helper()
+	query := fmt.Sprintf(`
+		INSERT INTO %s (
+			col_cursor, col_cursor_decimal, col_bigint, col_bool, col_char, col_character,
+			col_character_varying, col_date, col_decimal,
+			col_double_precision, col_float4, col_int, col_int2,
+			col_integer, col_interval, col_json, col_jsonb,
+			col_name, col_numeric, col_real, col_text,
+			col_timestamp, col_timestamptz, col_uuid, col_varbit, col_xml,
+			col_point, col_polygon, col_circle, col_numeric_wide, col_numeric_rounded, col_numeric_tiny, col_numeric_rounded_wide,
+			excludedColumn
+		) VALUES (
+			6, 6, 123456789012345, TRUE, 'c', 'charac_val',
+			'%[2]s', '2023-01-01', 123.45,
+			123.456789, 123.45, 123, 123, 12345,
+			'1 hour', '{"key": "value"}', '{"key": "value"}',
+			'test_name', 123.45, 123.45, 'sample text',
+			'2023-01-01 12:00:00.573605', '2023-01-01 12:00:00.573605+00',
+			'123e4567-e89b-12d3-a456-426614174000', B'101010',
+			'<tag>value</tag>',
+			'(10.5,20.5)'::point,
+			'((0,0),(10,0),(10,10),(0,10),(0,0))'::polygon,
+			'<(5,5),3.5>'::circle, 12345678901234567890123456789012345678.12, 12345678, 0.00123, 1234567890123456789012345678901234567800000,
+			101
+		)`, tableName, varcharVal)
+	_, err := db.ExecContext(ctx, query)
+	require.NoError(t, err, "Failed to execute insert operation")
+	// insert a filtered doc, it would be filtered out by the filter, won't be synced into the destination
+	filteredQuery := fmt.Sprintf(`
+		INSERT INTO %s (
+			col_cursor, col_cursor_decimal, col_bigint, col_bool, col_char, col_character,
+			col_character_varying, col_date, col_decimal,
+			col_double_precision, col_float4, col_int, col_int2,
+			col_integer, col_interval, col_json, col_jsonb,
+			col_name, col_numeric, col_real, col_text,
+			col_timestamp, col_timestamptz, col_uuid, col_varbit, col_xml,
+			col_point, col_polygon, col_circle, col_numeric_wide, col_numeric_rounded, col_numeric_tiny, col_numeric_rounded_wide,
+			excludedColumn
+		) VALUES (
+			-1, 9999999999999999.9999, 111111111111111, FALSE, 'x', 'filtered',
+			'filtered_val', '2021-06-15', 50.123,
+			50.123, 50.0, 0, 0, 0,
+			'0 hours', '{"filtered": true}', '{"filtered": true}',
+			'filtered_name', 50.123, 50.0, 'filtered text',
+			'2021-06-15 10:00:00', '2021-06-15 10:00:00+00',
+			'00000000-0000-0000-0000-000000000000', B'000000',
+			'<filtered>value</filtered>',
+			'(0.0,0.0)'::point,
+			'((0,0),(0,0),(0,0),(0,0),(0,0))'::polygon,
+			'<(0,0),0.0>'::circle, 0, 0, 0, 0,
+			200
+		)`, tableName)
+	_, err = db.ExecContext(ctx, filteredQuery)
+	require.NoError(t, err, "Failed to insert filtered test data row")
+}
+
+// updateQuery is the statement of the update case, with updatedVarchar in the varchar column.
+func updateQuery(tableName, updatedVarchar string) string {
+	return fmt.Sprintf(`
+		UPDATE %s SET
+			col_bigint = 123456789012340,
+			col_bool = FALSE,
+			col_char = 'd',
+			col_character = 'update_val',
+			col_character_varying = '%[2]s',
+			col_date = '2024-07-01',
+			col_decimal = 12345678901234.5678,
+			col_double_precision = 987.654321,
+			col_float4 = 543.21,
+			col_int = 321,
+			col_cursor = NULL,
+			col_cursor_decimal = NULL,
+			col_int2 = 321,
+			col_integer = 54321,
+			col_interval = '2 hours',
+			col_json = '{"new": "json"}',
+			col_jsonb = '{"new": "jsonb"}',
+			col_name = 'updated_name',
+			col_numeric = 321.00,
+			col_real = 321.00,
+			col_text = 'updated text',
+			col_timestamp = '2024-07-01 15:30:00.573605',
+			col_timestamptz = '2024-07-01 15:30:00.573605+00',
+			col_uuid = '00000000-0000-0000-0000-000000000000',
+			col_varbit = B'111000',
+			col_xml = '<updated>value</updated>',
+			col_point = '(15.5,25.5)'::point,
+			col_polygon = '((5,5),(15,5),(15,15),(5,15),(5,5))'::polygon,
+			col_circle = '<(10,10),5.5>'::circle,
+			col_numeric_wide = 98765432109876543210987654321098765432.98,
+			col_numeric_rounded = 87654321,
+			col_numeric_tiny = 0.00456,
+			col_numeric_rounded_wide = 9876543210987654321098765432109876543200000,
+			excludedColumn = 102,
+			includedColumn = 202
+		WHERE col_bigserial = 1`, tableName, updatedVarchar)
+}
+
 // insertTestData inserts test data into the specified table
-func insertTestData(ctx context.Context, t *testing.T, db *sqlx.DB, tableName string) {
+func insertTestData(ctx context.Context, t *testing.T, db *sqlx.DB, tableName, varcharVal string) {
 	t.Helper()
 
 	for i := 1; i <= 5; i++ {
@@ -351,10 +376,10 @@ func insertTestData(ctx context.Context, t *testing.T, db *sqlx.DB, tableName st
 			excludedColumn
 		) VALUES (
 			%[2]d, %[2]d, 123456789012345, DEFAULT, TRUE, 'c', 'charac_val',
-			'varchar_val', '2023-01-01', 123.45,
+			'%[4]s', '2023-01-01', 123.45,
 			123.456789, 123.45, 123, 123, 12345, '1 hour', '{"key": "value"}',
 			'{"key": "value"}', 'test_name', 123.45, 123.45,
-			'sample text', repeat('t', %d), '2023-01-01 12:00:00.573605',
+			'sample text', repeat('t', %[3]d), '2023-01-01 12:00:00.573605',
 			'2023-01-01 12:00:00.573605+00',
 			'123e4567-e89b-12d3-a456-426614174000', B'101010',
 			'<tag>value</tag>',
@@ -362,7 +387,7 @@ func insertTestData(ctx context.Context, t *testing.T, db *sqlx.DB, tableName st
 			'((0,0),(10,0),(10,10),(0,10),(0,0))'::polygon,
 			'<(5,5),3.5>'::circle, 12345678901234567890123456789012345678.12, 12345678, 0.00123, 1234567890123456789012345678901234567800000,
 			100
-		)`, tableName, i, integration.ToastValueLength)
+		)`, tableName, i, integration.ToastValueLength, varcharVal)
 
 		_, err := db.ExecContext(ctx, query)
 		require.NoError(t, err, "Failed to insert test data")
@@ -500,6 +525,19 @@ var ExpectedCDCUpdatedData = func() map[string]interface{} {
 	return data
 }()
 
+// The second table's rows: the first table's with a different col_character_varying.
+var ExpectedPostgresDataTable2 = testutils.Override(ExpectedPostgresData,
+	map[string]interface{}{"col_character_varying": "varchar_val_two"})
+
+var ExpectedUpdatedDataTable2 = testutils.Override(ExpectedUpdatedData,
+	map[string]interface{}{"col_character_varying": "updated val two"})
+
+var ExpectedCDCUpdatedDataTable2 = testutils.Override(ExpectedCDCUpdatedData,
+	map[string]interface{}{"col_character_varying": "updated val two"})
+
+// PostgresOperationsTable2 is the source operations the second table runs in place of the scenario's.
+var PostgresOperationsTable2 = map[string][]string{"add": {"add_two"}, "insert": {"insert_two"}, "update": {"update_table2"}}
+
 var PostgresToDestinationSchema = map[string]string{
 	"col_bigint":               "bigint",
 	"col_bigserial":            "bigserial",
@@ -613,4 +651,27 @@ var PostgresTypeMapping = map[string]string{
 	"varbit":           "string",
 	"varchar":          "string",
 	"xml":              "string",
+}
+
+// PostgresSettingsTable2 is the second table's own partition regex, filter and excluded column. It partitions on a string
+// column; the first table partitions on an integer one. The filter and excluded column are the first table's, so
+// the shared expected rows still hold.
+var PostgresSettingsTable2 = integration.TableSettings{
+	PartitionRegex:  "/{col_character_varying,identity}",
+	ColumnToExclude: "excludedcolumn",
+	FilterConfig: `{
+			"logical_operator": "And",
+			"conditions": [
+				{
+					"column": "col_double_precision",
+					"operator": "<",
+					"value": 239834.89
+				},
+				{
+					"column": "col_timestamp",
+					"operator": ">=",
+					"value": "2022-07-01T15:30:00.000+00:00"
+				}
+			]
+		}`,
 }

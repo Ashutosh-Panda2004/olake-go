@@ -9,6 +9,7 @@ import (
 
 	"github.com/apache/arrow-go/v18/arrow"
 	"github.com/datazip-inc/olake/tests/testutils"
+	"github.com/datazip-inc/olake/tests/testutils/integration"
 	"github.com/datazip-inc/olake/tests/testutils/performance"
 	"github.com/datazip-inc/olake/tests/testutils/require"
 	"go.mongodb.org/mongo-driver/bson"
@@ -29,7 +30,7 @@ var (
 // performance.TestHandler config and the perf operations below.
 var performanceCDCStreams = []string{"tweets_cdc"}
 
-func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig, operation string) {
+func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig, tableKey, operation string) {
 	t.Helper()
 
 	// directConnection because the replica set advertises its member as host.docker.internal,
@@ -51,7 +52,7 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 		}
 	}()
 
-	integrationTestCollection := conf.GetTableName()
+	integrationTestCollection := conf.TableName(tableKey)
 	db := client.Database(config.String("database"))
 	collection := db.Collection(integrationTestCollection)
 
@@ -76,7 +77,12 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 		require.NoError(t, err, "Failed to clean collection")
 
 	case "add":
-		insertTestData(ctx, t, collection)
+		insertTestData(ctx, t, collection, "varchar_val")
+		return
+
+	case "add_two":
+		// the second table's add: the same documents with its own name_varchar
+		insertTestData(ctx, t, collection, "varchar_val_two")
 		return
 
 	case "add_mixed_id_mostly_objectid", "add_mixed_id_mostly_integer":
@@ -85,37 +91,11 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 		return
 
 	case "insert":
-		// Insert the same data as the add operation
-		doc := bson.M{
-			"id_bigint":         int64(123456789012345),
-			"id_int":            int32(100),
-			"id_timestamp":      time.Date(2023, 1, 1, 12, 0, 0, 0, time.UTC),
-			"id_double":         float64(123.456),
-			"id_bool":           true,
-			"id_cursor":         int32(6),
-			"created_timestamp": primitive.Timestamp{T: uint32(1754905992), I: 1},
-			"id_nil":            nil,
-			"id_regex":          primitive.Regex{Pattern: "test.*", Options: "i"},
-			"id_nested":         nestedDoc,
-			"id_minkey":         primitive.MinKey{},
-			"id_maxkey":         primitive.MaxKey{},
-			"name_varchar":      "varchar_val",
-			"excludedColumn":    101,
-		}
-		_, err := collection.InsertOne(ctx, doc)
-		require.NoError(t, err, "Failed to insert document")
-		// insert a filtered doc, it would be filtered out by the filter, won't be synced into the destination
-		filteredDoc := bson.M{
-			"id":             999,
-			"id_cursor":      -1,
-			"id_bigint":      int64(111111111111111),
-			"id_int":         int32(0),
-			"id_timestamp":   time.Date(2022, 6, 15, 10, 0, 0, 0, time.UTC),
-			"id_double":      float64(50.123),
-			"excludedColumn": 200,
-		}
-		_, err = collection.InsertOne(ctx, filteredDoc)
-		require.NoError(t, err, "Failed to insert filtered test data row")
+		insertCDCDocuments(ctx, t, collection, "varchar_val")
+
+	case "insert_two":
+		// the second table's insert: the same document with its own name_varchar
+		insertCDCDocuments(ctx, t, collection, "varchar_val_two")
 
 	case "insert_2pc":
 		doc2 := bson.M{
@@ -137,28 +117,11 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 		require.NoError(t, err2, "Failed to insert document (insert_2pc)")
 
 	case "update":
-		filter := bson.M{"id": int32(1)}
-		update := bson.M{
-			"$set": bson.M{
-				"id_bigint":         int64(987654321098765),
-				"id_int":            int64(200),
-				"id_timestamp":      time.Date(2024, 7, 1, 15, 30, 0, 0, time.UTC),
-				"id_double":         float64(202.456),
-				"id_bool":           false,
-				"id_cursor":         nil,
-				"created_timestamp": primitive.Timestamp{T: uint32(1754905699), I: 1},
-				"id_nil":            nil,
-				"id_regex":          primitive.Regex{Pattern: "updated.*", Options: "i"},
-				"id_nested":         nestedDoc,
-				"id_minkey":         primitive.MinKey{},
-				"id_maxkey":         primitive.MaxKey{},
-				"name_varchar":      "updated varchar",
-				"excludedColumn":    102,
-				"includedColumn":    int32(202),
-			},
-		}
-		_, err := collection.UpdateOne(ctx, filter, update)
-		require.NoError(t, err, "Failed to update document")
+		updateCDCDocument(ctx, t, collection, "updated varchar")
+
+	case "update_table2":
+		// the second table's update: the same change with its own name_varchar
+		updateCDCDocument(ctx, t, collection, "updated varchar two")
 
 	case "delete":
 		filter := bson.M{"id": 1}
@@ -249,12 +212,77 @@ func seedColumnTypes() map[string][]string {
 	return types
 }
 
-func insertTestData(ctx context.Context, t *testing.T, collection *mongo.Collection) {
+// insertCDCDocuments inserts the document the CDC insert case syncs, with varcharName in name_varchar, and a document
+// the filter drops.
+func insertCDCDocuments(ctx context.Context, t *testing.T, collection *mongo.Collection, varcharName string) {
+	t.Helper()
+	// Insert the same data as the add operation
+	doc := bson.M{
+		"id_bigint":         int64(123456789012345),
+		"id_int":            int32(100),
+		"id_timestamp":      time.Date(2023, 1, 1, 12, 0, 0, 0, time.UTC),
+		"id_double":         float64(123.456),
+		"id_bool":           true,
+		"id_cursor":         int32(6),
+		"created_timestamp": primitive.Timestamp{T: uint32(1754905992), I: 1},
+		"id_nil":            nil,
+		"id_regex":          primitive.Regex{Pattern: "test.*", Options: "i"},
+		"id_nested":         nestedDoc,
+		"id_minkey":         primitive.MinKey{},
+		"id_maxkey":         primitive.MaxKey{},
+		"name_varchar":      varcharName,
+		"excludedColumn":    101,
+	}
+	_, err := collection.InsertOne(ctx, doc)
+	require.NoError(t, err, "Failed to insert document")
+	// insert a filtered doc, it would be filtered out by the filter, won't be synced into the destination
+	filteredDoc := bson.M{
+		"id":             999,
+		"id_cursor":      -1,
+		"id_bigint":      int64(111111111111111),
+		"id_int":         int32(0),
+		"id_timestamp":   time.Date(2022, 6, 15, 10, 0, 0, 0, time.UTC),
+		"id_double":      float64(50.123),
+		"excludedColumn": 200,
+	}
+	_, err = collection.InsertOne(ctx, filteredDoc)
+	require.NoError(t, err, "Failed to insert filtered test data row")
+}
+
+// updateCDCDocument updates the document the CDC update case syncs, with updatedName in name_varchar.
+func updateCDCDocument(ctx context.Context, t *testing.T, collection *mongo.Collection, updatedName string) {
+	t.Helper()
+	filter := bson.M{"id": int32(1)}
+	update := bson.M{
+		"$set": bson.M{
+			"id_bigint":         int64(987654321098765),
+			"id_int":            int64(200),
+			"id_timestamp":      time.Date(2024, 7, 1, 15, 30, 0, 0, time.UTC),
+			"id_double":         float64(202.456),
+			"id_bool":           false,
+			"id_cursor":         nil,
+			"created_timestamp": primitive.Timestamp{T: uint32(1754905699), I: 1},
+			"id_nil":            nil,
+			"id_regex":          primitive.Regex{Pattern: "updated.*", Options: "i"},
+			"id_nested":         nestedDoc,
+			"id_minkey":         primitive.MinKey{},
+			"id_maxkey":         primitive.MaxKey{},
+			"name_varchar":      updatedName,
+			"excludedColumn":    102,
+			"includedColumn":    int32(202),
+		},
+	}
+	_, err := collection.UpdateOne(ctx, filter, update)
+	require.NoError(t, err, "Failed to update document")
+}
+
+func insertTestData(ctx context.Context, t *testing.T, collection *mongo.Collection, varcharName string) {
 	t.Helper()
 	for i := 1; i <= 5; i++ {
 		doc := seedDocument()
 		doc["id"] = i
 		doc["id_cursor"] = i
+		doc["name_varchar"] = varcharName
 
 		_, err := collection.InsertOne(ctx, doc)
 		require.NoError(t, err, "Failed to insert test data row %d", i)
@@ -286,6 +314,16 @@ var ExpectedMongoData = map[string]interface{}{
 	"id_maxkey":         `{}`,
 	"name_varchar":      "varchar_val",
 }
+
+// The second table's rows: the first table's with a different name_varchar.
+var ExpectedMongoDataTable2 = testutils.Override(ExpectedMongoData,
+	map[string]interface{}{"name_varchar": "varchar_val_two"})
+
+var ExpectedUpdatedDataTable2 = testutils.Override(ExpectedUpdatedData,
+	map[string]interface{}{"name_varchar": "updated varchar two"})
+
+// MongoOperationsTable2 is the source operations the second table runs in place of the scenario's.
+var MongoOperationsTable2 = map[string][]string{"add": {"add_two"}, "insert": {"insert_two"}, "update": {"update_table2"}}
 
 var ExpectedUpdatedData = map[string]interface{}{
 	"id_bigint":         int64(987654321098765),
@@ -359,4 +397,27 @@ func MongoParquetTypeMapping() map[string]string {
 	mapping := MongoTypeMapping()
 	mapping["null"] = "binary"
 	return mapping
+}
+
+// MongoSettingsTable2 is the second table's own partition regex, filter and excluded column. It partitions on a string
+// column; the first table partitions on an integer one. The filter and excluded column are the first table's, so
+// the shared expected rows still hold.
+var MongoSettingsTable2 = integration.TableSettings{
+	PartitionRegex:  "/{name_varchar,identity}",
+	ColumnToExclude: "excludedColumn",
+	FilterConfig: `{
+			"logical_operator": "And",
+			"conditions": [
+				{
+					"column": "id_double",
+					"operator": "<",
+					"value": 239834.89
+				},
+				{
+					"column": "id_timestamp",
+					"operator": ">=",
+					"value": "2022-07-01T15:30:00.000+00:00"
+				}
+			]
+		}`,
 }

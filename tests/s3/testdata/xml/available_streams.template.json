@@ -2,7 +2,7 @@
     "streams": [
         {
             "stream": {
-                "name": "test_table_olake_${suite}",
+                "name": "test_table_olake_s3_${suite}",
                 "namespace": "s3",
                 "type_schema": {
                     "properties": {
@@ -169,7 +169,7 @@
                 "cursor_field": "_last_modified_time",
                 "sync_mode": "incremental",
                 "destination_database": "s3_olake_s3_test:s3",
-                "destination_table": "test_table_olake_${suite}",
+                "destination_table": "test_table_olake_s3_${suite}",
                 "default_stream_properties": {
                     "normalization": false,
                     "append_mode": true,
