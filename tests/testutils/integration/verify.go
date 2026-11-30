@@ -459,8 +459,6 @@ func parseSparkPartitionField(entry string) partitionField {
 	return partitionField{Column: column, Transform: name}
 }
 
-
-
 func normalizeToTime(v interface{}) (time.Time, bool) {
 	switch ts := v.(type) {
 	case time.Time:
