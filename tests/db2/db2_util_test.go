@@ -78,6 +78,13 @@ var seedColumns = []seedColumn{
 	{name: "col_val_to_null_varchar", datatype: "VARCHAR(50)", value: `'x'`, filtered: "", updated: "NULL"},
 	{name: "col_val_to_null_ts", datatype: "TIMESTAMP", value: `TIMESTAMP('2023-01-01-00.00.00.000000')`, filtered: "", updated: "NULL"},
 	{name: "col_val_to_null_decimal", datatype: "DECIMAL(18, 4)", value: "2.5", filtered: "", updated: "NULL"},
+	// valid UTF-8 bytes, like col_blob: the binary types read back as text
+	{name: "col_binary", datatype: "BINARY(8)", value: "CAST(X'6F6C616B65313233' AS BINARY(8))", filtered: "", updated: "CAST(X'7570646174653132' AS BINARY(8))"},
+	{name: "col_varbinary", datatype: "VARBINARY(16)", value: "CAST(X'6F6C616B65' AS VARBINARY(16))", filtered: "", updated: "CAST(X'757064' AS VARBINARY(16))"},
+	{name: "col_dbclob", datatype: "DBCLOB(1M)", value: "DBCLOB('dbclob_val')", filtered: "", updated: "DBCLOB('dbclob_upd')"},
+	{name: "col_xml", datatype: "XML", value: "XMLPARSE(DOCUMENT '<tag>value</tag>')", filtered: "", updated: "XMLPARSE(DOCUMENT '<updated>value</updated>')"},
+	{name: "col_long_varchar", datatype: "LONG VARCHAR", value: `'long_varchar_val'`, filtered: "", updated: `'long_varchar_upd'`},
+	{name: "col_long_vargraphic", datatype: "LONG VARGRAPHIC", value: `VARGRAPHIC('long_vargraphic_val')`, filtered: "", updated: `VARGRAPHIC('long_vargraphic_upd')`},
 	{name: "excludedColumn", datatype: "INT NULL", value: "", filtered: "", updated: "102"},
 }
 
@@ -404,6 +411,12 @@ var ExpectedDB2Data = map[string]interface{}{
 	"col_val_to_null_varchar": "x",
 	"col_val_to_null_ts":      arrow.Timestamp(time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC).UnixMicro()),
 	"col_val_to_null_decimal": testutils.Decimal("2.5000"),
+	"col_binary":              "olake123",
+	"col_varbinary":           "olake",
+	"col_dbclob":              "dbclob_val",
+	"col_xml":                 `<?xml version="1.0" encoding="UTF-8" ?><tag>value</tag>`,
+	"col_long_varchar":        "long_varchar_val",
+	"col_long_vargraphic":     "long_vargraphic_val",
 }
 
 // ExpectedFilteredDB2Data is what the add and insert filtered rows share, for the decimal filter suites that
@@ -479,6 +492,12 @@ var ExpectedUpdatedDB2Data = map[string]interface{}{
 	"col_val_to_null_varchar": nil,
 	"col_val_to_null_ts":      nil,
 	"col_val_to_null_decimal": nil,
+	"col_binary":              "update12",
+	"col_varbinary":           "upd",
+	"col_dbclob":              "dbclob_upd",
+	"col_xml":                 `<?xml version="1.0" encoding="UTF-8" ?><updated>value</updated>`,
+	"col_long_varchar":        "long_varchar_upd",
+	"col_long_vargraphic":     "long_vargraphic_upd",
 }
 
 var DB2ToDestinationSchema = map[string]string{
@@ -532,6 +551,12 @@ var DB2ToDestinationSchema = map[string]string{
 	"col_val_to_null_varchar": "string",
 	"col_val_to_null_ts":      "timestamp",
 	"col_val_to_null_decimal": "decimal(18,4)",
+	"col_binary":              "string",
+	"col_varbinary":           "string",
+	"col_dbclob":              "string",
+	"col_xml":                 "string",
+	"col_long_varchar":        "string",
+	"col_long_vargraphic":     "string",
 }
 
 var UpdatedDB2ToDestinationSchema = map[string]string{
@@ -586,6 +611,12 @@ var UpdatedDB2ToDestinationSchema = map[string]string{
 	"col_val_to_null_varchar": "string",
 	"col_val_to_null_ts":      "timestamp",
 	"col_val_to_null_decimal": "decimal(18,4)",
+	"col_binary":              "string",
+	"col_varbinary":           "string",
+	"col_dbclob":              "string",
+	"col_xml":                 "string",
+	"col_long_varchar":        "string",
+	"col_long_vargraphic":     "string",
 }
 
 // DB2TypeMapping maps the source types DB2ToDestinationSchema declare to the type they land as in

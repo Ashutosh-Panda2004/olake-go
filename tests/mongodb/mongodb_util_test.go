@@ -130,6 +130,11 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 			"id_null_stay":          nil,
 			"id_empty_doc":          bson.M{},
 			"id_nested_deep":        bson.M{"a": bson.M{"b": bson.M{"c": bson.M{"d": "deep"}}}},
+			"id_decimal128":         mustDecimal128("123.456"),
+			"id_binary":             primitive.Binary{Subtype: 0, Data: []byte("binary_val")},
+			"id_array":              bson.A{int32(1), int32(2), int32(3)},
+			"id_double_nan":         math.NaN(),
+			"id_double_inf":         math.Inf(1),
 		}
 		_, err2 := collection.InsertOne(ctx, doc2)
 		require.NoError(t, err2, "Failed to insert document (insert_2pc)")
@@ -228,6 +233,11 @@ func seedDocument() bson.M {
 		"id_null_stay":          nil,
 		"id_empty_doc":          bson.M{},
 		"id_nested_deep":        bson.M{"a": bson.M{"b": bson.M{"c": bson.M{"d": "deep"}}}},
+		"id_decimal128":         mustDecimal128("123.456"),
+		"id_binary":             primitive.Binary{Subtype: 0, Data: []byte("binary_val")},
+		"id_array":              bson.A{int32(1), int32(2), int32(3)},
+		"id_double_nan":         math.NaN(),
+		"id_double_inf":         math.Inf(1),
 		"excludedColumn":        100,
 	}
 }
@@ -283,6 +293,11 @@ func insertCDCDocuments(ctx context.Context, t *testing.T, collection *mongo.Col
 		"id_null_stay":          nil,
 		"id_empty_doc":          bson.M{},
 		"id_nested_deep":        bson.M{"a": bson.M{"b": bson.M{"c": bson.M{"d": "deep"}}}},
+		"id_decimal128":         mustDecimal128("123.456"),
+		"id_binary":             primitive.Binary{Subtype: 0, Data: []byte("binary_val")},
+		"id_array":              bson.A{int32(1), int32(2), int32(3)},
+		"id_double_nan":         math.NaN(),
+		"id_double_inf":         math.Inf(1),
 		"excludedColumn":        101,
 	}
 	_, err := collection.InsertOne(ctx, doc)
@@ -337,6 +352,11 @@ func updateCDCDocument(ctx context.Context, t *testing.T, collection *mongo.Coll
 			"id_null_stay":          nil,
 			"id_empty_doc":          bson.M{"k": nil, "arr": bson.A{int32(1), int32(2)}},
 			"id_nested_deep":        bson.M{},
+			"id_decimal128":         mustDecimal128("-987.654"),
+			"id_binary":             primitive.Binary{Subtype: 0, Data: []byte("binary_upd")},
+			"id_array":              bson.A{int32(4), "five"},
+			"id_double_nan":         math.Inf(-1),
+			"id_double_inf":         math.NaN(),
 			"excludedColumn":        102,
 			"includedColumn":        int32(202),
 		},
@@ -399,6 +419,11 @@ var ExpectedMongoData = map[string]interface{}{
 	"id_null_stay":          nil,
 	"id_empty_doc":          `{}`,
 	"id_nested_deep":        `{"a":{"b":{"c":{"d":"deep"}}}}`,
+	"id_decimal128":         "123.456",
+	"id_binary":             "62696e6172795f76616c",
+	"id_array":              "[1,2,3]",
+	"id_double_nan":         nil,
+	"id_double_inf":         nil,
 }
 
 // The second table's rows: the first table's with a different name_varchar.
@@ -441,6 +466,11 @@ var ExpectedUpdatedData = map[string]interface{}{
 	"id_null_stay":          nil,
 	"id_empty_doc":          `{"arr":[1,2],"k":null}`,
 	"id_nested_deep":        `{}`,
+	"id_decimal128":         "-987.654",
+	"id_binary":             "62696e6172795f757064",
+	"id_array":              `[4,"five"]`,
+	"id_double_nan":         nil,
+	"id_double_inf":         nil,
 }
 
 var MongoToDestinationSchema = map[string]string{
@@ -473,6 +503,11 @@ var MongoToDestinationSchema = map[string]string{
 	"id_null_stay":          "null",
 	"id_empty_doc":          "string",
 	"id_nested_deep":        "string",
+	"id_decimal128":         "string",
+	"id_binary":             "string",
+	"id_array":              "string",
+	"id_double_nan":         "null",
+	"id_double_inf":         "null",
 }
 
 var UpdatedMongoToDestinationSchema = map[string]string{
@@ -506,6 +541,11 @@ var UpdatedMongoToDestinationSchema = map[string]string{
 	"id_null_stay":          "null",
 	"id_empty_doc":          "string",
 	"id_nested_deep":        "string",
+	"id_decimal128":         "string",
+	"id_binary":             "string",
+	"id_array":              "string",
+	"id_double_nan":         "null",
+	"id_double_inf":         "null",
 }
 
 var ExpectedMongoDBDefaultCDCColumnsSchema = map[string]string{
@@ -557,4 +597,13 @@ var MongoSettingsTable2 = integration.TableSettings{
 				}
 			]
 		}`,
+}
+
+// mustDecimal128 parses a Decimal128 seed value.
+func mustDecimal128(value string) primitive.Decimal128 {
+	d, err := primitive.ParseDecimal128(value)
+	if err != nil {
+		panic(err)
+	}
+	return d
 }

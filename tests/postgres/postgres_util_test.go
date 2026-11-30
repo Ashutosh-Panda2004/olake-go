@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"maps"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -58,6 +59,9 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 	case "create":
 		id := strings.ToLower(rand.Text())
 		query = fmt.Sprintf(`
+			SELECT pg_advisory_xact_lock(7771);
+			CREATE EXTENSION IF NOT EXISTS hstore;
+			DO $$ BEGIN CREATE TYPE olake_mood AS ENUM ('sad', 'ok', 'happy'); EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$;
 			CREATE TABLE IF NOT EXISTS %[1]s (
 				col_bigint BIGINT,
 				col_cursor INT,
@@ -126,6 +130,26 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 				col_val_to_null_text TEXT,
 				col_val_to_null_ts TIMESTAMP,
 				col_val_to_null_numeric NUMERIC(18,4),
+				col_float_nan DOUBLE PRECISION,
+				col_float_inf DOUBLE PRECISION,
+				col_time TIME,
+				col_timetz TIMETZ,
+				col_money MONEY,
+				col_inet INET,
+				col_cidr CIDR,
+				col_macaddr MACADDR,
+				col_macaddr8 MACADDR8,
+				col_bit BIT(8),
+				col_box BOX,
+				col_line LINE,
+				col_lseg LSEG,
+				col_path PATH,
+				col_tsvector TSVECTOR,
+				col_tsquery TSQUERY,
+				col_tsrange TSRANGE,
+				col_pg_lsn PG_LSN,
+				col_enum olake_mood,
+				col_hstore HSTORE,
 				CONSTRAINT pkey_%[2]s PRIMARY KEY (col_bigserial),
 				CONSTRAINT key_%[2]s UNIQUE (col_bigserial),
 				excludedColumn INT NULL
@@ -189,7 +213,7 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 				col_name, col_numeric, col_real, col_text,
 				col_timestamp, col_timestamptz, col_uuid, col_varbit, col_xml,
 				col_point, col_polygon, col_circle, col_numeric_wide, col_numeric_rounded, col_numeric_tiny, col_numeric_rounded_wide,
-				col_int2_edge, col_int4_edge, col_int8_edge, col_float8_max, col_float8_tiny, col_float8_negzero, col_float4_max, col_numeric_38, col_text_empty, col_text_special, col_text_long, col_date_edge, col_ts_edge, col_tstz_offset, col_jsonb_nested, col_json_nullable, col_bool_null, col_null_to_val, col_val_to_null, col_null_stay, col_null_bigint, col_null_numeric, col_null_double, col_null_text, col_null_date, col_null_ts, col_null_uuid, col_val_to_null_text, col_val_to_null_ts, col_val_to_null_numeric
+				col_int2_edge, col_int4_edge, col_int8_edge, col_float8_max, col_float8_tiny, col_float8_negzero, col_float4_max, col_numeric_38, col_text_empty, col_text_special, col_text_long, col_date_edge, col_ts_edge, col_tstz_offset, col_jsonb_nested, col_json_nullable, col_bool_null, col_null_to_val, col_val_to_null, col_null_stay, col_null_bigint, col_null_numeric, col_null_double, col_null_text, col_null_date, col_null_ts, col_null_uuid, col_val_to_null_text, col_val_to_null_ts, col_val_to_null_numeric, col_float_nan, col_float_inf, col_time, col_timetz, col_money, col_inet, col_cidr, col_macaddr, col_macaddr8, col_bit, col_box, col_line, col_lseg, col_path, col_tsvector, col_tsquery, col_tsrange, col_pg_lsn, col_enum, col_hstore
 			) VALUES (
 				7, 7, 123456789012345, TRUE, 'c', 'charac_val',
 				'varchar_val', '2023-01-01', 123.45,
@@ -202,7 +226,7 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 				'(10.5,20.5)'::point,
 				'((0,0),(10,0),(10,10),(0,10),(0,0))'::polygon,
 				'<(5,5),3.5>'::circle, 12345678901234567890123456789012345678.12, 12345678, 0.00123, 1234567890123456789012345678901234567800000,
-				-32768, -2147483648, -9223372036854775808, '1.7976931348623157e308', '5e-324', '-0', '3.4028235e38', 99999999999999999999999999999999999999, '', E'line1\nline2\ttab \"q\" ''s'' \\ back 世界🎉', repeat('x', 100000), '0001-01-01', '0001-01-01 00:00:00', '2024-06-15 10:30:00+14:00', '{"a": [1, null, {"b": "c"}], "d": {"e": null}}', NULL, NULL, NULL, 5, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'x', '2023-01-01 00:00:00', 2.5
+				-32768, -2147483648, -9223372036854775808, '1.7976931348623157e308', '5e-324', '-0', '3.4028235e38', 99999999999999999999999999999999999999, '', E'line1\nline2\ttab \"q\" ''s'' \\ back 世界🎉', repeat('x', 100000), '0001-01-01', '0001-01-01 00:00:00', '2024-06-15 10:30:00+14:00', '{"a": [1, null, {"b": "c"}], "d": {"e": null}}', NULL, NULL, NULL, 5, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'x', '2023-01-01 00:00:00', 2.5, 'NaN', 'Infinity', '12:34:56.123456', '12:34:56.123456+05:30', '1234.56', '192.168.1.5/24', '192.168.100.128/25', '08:00:2b:01:02:03', '08:00:2b:01:02:03:04:05', B'10101010', '((1,2),(3,4))', '{1,2,3}', '[(1,2),(3,4)]', '[(1,2),(3,4)]', 'a fat cat', 'fat & rat', '[2023-01-01 00:00:00,2023-01-02 00:00:00)', '16/B374D848', 'happy', '"a"=>"1", "b"=>"2"'
 			)`, integrationTestTable)
 
 	case "update":
@@ -303,7 +327,7 @@ func insertCDCRows(ctx context.Context, t *testing.T, db *sqlx.DB, tableName, va
 			col_name, col_numeric, col_real, col_text,
 			col_timestamp, col_timestamptz, col_uuid, col_varbit, col_xml,
 			col_point, col_polygon, col_circle, col_numeric_wide, col_numeric_rounded, col_numeric_tiny, col_numeric_rounded_wide,
-			col_int2_edge, col_int4_edge, col_int8_edge, col_float8_max, col_float8_tiny, col_float8_negzero, col_float4_max, col_numeric_38, col_text_empty, col_text_special, col_text_long, col_date_edge, col_ts_edge, col_tstz_offset, col_jsonb_nested, col_json_nullable, col_bool_null, col_null_to_val, col_val_to_null, col_null_stay, col_null_bigint, col_null_numeric, col_null_double, col_null_text, col_null_date, col_null_ts, col_null_uuid, col_val_to_null_text, col_val_to_null_ts, col_val_to_null_numeric,
+			col_int2_edge, col_int4_edge, col_int8_edge, col_float8_max, col_float8_tiny, col_float8_negzero, col_float4_max, col_numeric_38, col_text_empty, col_text_special, col_text_long, col_date_edge, col_ts_edge, col_tstz_offset, col_jsonb_nested, col_json_nullable, col_bool_null, col_null_to_val, col_val_to_null, col_null_stay, col_null_bigint, col_null_numeric, col_null_double, col_null_text, col_null_date, col_null_ts, col_null_uuid, col_val_to_null_text, col_val_to_null_ts, col_val_to_null_numeric, col_float_nan, col_float_inf, col_time, col_timetz, col_money, col_inet, col_cidr, col_macaddr, col_macaddr8, col_bit, col_box, col_line, col_lseg, col_path, col_tsvector, col_tsquery, col_tsrange, col_pg_lsn, col_enum, col_hstore,
 			excludedColumn
 		) VALUES (
 			6, 6, 123456789012345, TRUE, 'c', 'charac_val',
@@ -317,7 +341,7 @@ func insertCDCRows(ctx context.Context, t *testing.T, db *sqlx.DB, tableName, va
 			'(10.5,20.5)'::point,
 			'((0,0),(10,0),(10,10),(0,10),(0,0))'::polygon,
 			'<(5,5),3.5>'::circle, 12345678901234567890123456789012345678.12, 12345678, 0.00123, 1234567890123456789012345678901234567800000,
-			-32768, -2147483648, -9223372036854775808, '1.7976931348623157e308', '5e-324', '-0', '3.4028235e38', 99999999999999999999999999999999999999, '', E'line1\nline2\ttab \"q\" ''s'' \\ back 世界🎉', repeat('x', 100000), '0001-01-01', '0001-01-01 00:00:00', '2024-06-15 10:30:00+14:00', '{"a": [1, null, {"b": "c"}], "d": {"e": null}}', NULL, NULL, NULL, 5, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'x', '2023-01-01 00:00:00', 2.5,
+			-32768, -2147483648, -9223372036854775808, '1.7976931348623157e308', '5e-324', '-0', '3.4028235e38', 99999999999999999999999999999999999999, '', E'line1\nline2\ttab \"q\" ''s'' \\ back 世界🎉', repeat('x', 100000), '0001-01-01', '0001-01-01 00:00:00', '2024-06-15 10:30:00+14:00', '{"a": [1, null, {"b": "c"}], "d": {"e": null}}', NULL, NULL, NULL, 5, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'x', '2023-01-01 00:00:00', 2.5, 'NaN', 'Infinity', '12:34:56.123456', '12:34:56.123456+05:30', '1234.56', '192.168.1.5/24', '192.168.100.128/25', '08:00:2b:01:02:03', '08:00:2b:01:02:03:04:05', B'10101010', '((1,2),(3,4))', '{1,2,3}', '[(1,2),(3,4)]', '[(1,2),(3,4)]', 'a fat cat', 'fat & rat', '[2023-01-01 00:00:00,2023-01-02 00:00:00)', '16/B374D848', 'happy', '"a"=>"1", "b"=>"2"',
 			101
 		)`, tableName, varcharVal)
 	_, err := db.ExecContext(ctx, query)
@@ -419,7 +443,27 @@ func updateQuery(tableName, updatedVarchar string) string {
 			col_null_uuid = '123e4567-e89b-12d3-a456-426614174000',
 			col_val_to_null_text = NULL,
 			col_val_to_null_ts = NULL,
-			col_val_to_null_numeric = NULL
+			col_val_to_null_numeric = NULL,
+			col_float_nan = 'Infinity',
+			col_float_inf = '-Infinity',
+			col_time = '23:59:59',
+			col_timetz = '01:02:03-08:00',
+			col_money = '-99.99',
+			col_inet = '10.0.0.1',
+			col_cidr = '10.1.0.0/16',
+			col_macaddr = '08:00:2b:ff:fe:01',
+			col_macaddr8 = '08:00:2b:ff:fe:01:02:03',
+			col_bit = B'01010101',
+			col_box = '((0,0),(5,5))',
+			col_line = '{4,5,6}',
+			col_lseg = '[(5,6),(7,8)]',
+			col_path = '((1,1),(2,2),(3,1))',
+			col_tsvector = 'sat on mat',
+			col_tsquery = 'cat | dog',
+			col_tsrange = '(2024-01-01 00:00:00,2024-06-01 00:00:00]',
+			col_pg_lsn = '0/16B3748',
+			col_enum = 'sad',
+			col_hstore = '"c"=>"3"'
 		WHERE col_bigserial = 1`, tableName, updatedVarchar)
 }
 
@@ -437,7 +481,7 @@ func insertTestData(ctx context.Context, t *testing.T, db *sqlx.DB, tableName, v
 			col_real, col_text, col_toast, col_timestamp, col_timestamptz,
 			col_uuid, col_varbit, col_xml,
 			col_point, col_polygon, col_circle, col_numeric_wide, col_numeric_rounded, col_numeric_tiny, col_numeric_rounded_wide,
-			col_int2_edge, col_int4_edge, col_int8_edge, col_float8_max, col_float8_tiny, col_float8_negzero, col_float4_max, col_numeric_38, col_text_empty, col_text_special, col_text_long, col_date_edge, col_ts_edge, col_tstz_offset, col_jsonb_nested, col_json_nullable, col_bool_null, col_null_to_val, col_val_to_null, col_null_stay, col_null_bigint, col_null_numeric, col_null_double, col_null_text, col_null_date, col_null_ts, col_null_uuid, col_val_to_null_text, col_val_to_null_ts, col_val_to_null_numeric,
+			col_int2_edge, col_int4_edge, col_int8_edge, col_float8_max, col_float8_tiny, col_float8_negzero, col_float4_max, col_numeric_38, col_text_empty, col_text_special, col_text_long, col_date_edge, col_ts_edge, col_tstz_offset, col_jsonb_nested, col_json_nullable, col_bool_null, col_null_to_val, col_val_to_null, col_null_stay, col_null_bigint, col_null_numeric, col_null_double, col_null_text, col_null_date, col_null_ts, col_null_uuid, col_val_to_null_text, col_val_to_null_ts, col_val_to_null_numeric, col_float_nan, col_float_inf, col_time, col_timetz, col_money, col_inet, col_cidr, col_macaddr, col_macaddr8, col_bit, col_box, col_line, col_lseg, col_path, col_tsvector, col_tsquery, col_tsrange, col_pg_lsn, col_enum, col_hstore,
 			excludedColumn
 		) VALUES (
 			%[2]d, %[2]d, 123456789012345, DEFAULT, TRUE, 'c', 'charac_val',
@@ -451,7 +495,7 @@ func insertTestData(ctx context.Context, t *testing.T, db *sqlx.DB, tableName, v
 			'(10.5,20.5)'::point,
 			'((0,0),(10,0),(10,10),(0,10),(0,0))'::polygon,
 			'<(5,5),3.5>'::circle, 12345678901234567890123456789012345678.12, 12345678, 0.00123, 1234567890123456789012345678901234567800000,
-			-32768, -2147483648, -9223372036854775808, '1.7976931348623157e308', '5e-324', '-0', '3.4028235e38', 99999999999999999999999999999999999999, '', E'line1\nline2\ttab \"q\" ''s'' \\ back 世界🎉', repeat('x', 100000), '0001-01-01', '0001-01-01 00:00:00', '2024-06-15 10:30:00+14:00', '{"a": [1, null, {"b": "c"}], "d": {"e": null}}', NULL, NULL, NULL, 5, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'x', '2023-01-01 00:00:00', 2.5,
+			-32768, -2147483648, -9223372036854775808, '1.7976931348623157e308', '5e-324', '-0', '3.4028235e38', 99999999999999999999999999999999999999, '', E'line1\nline2\ttab \"q\" ''s'' \\ back 世界🎉', repeat('x', 100000), '0001-01-01', '0001-01-01 00:00:00', '2024-06-15 10:30:00+14:00', '{"a": [1, null, {"b": "c"}], "d": {"e": null}}', NULL, NULL, NULL, 5, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'x', '2023-01-01 00:00:00', 2.5, 'NaN', 'Infinity', '12:34:56.123456', '12:34:56.123456+05:30', '1234.56', '192.168.1.5/24', '192.168.100.128/25', '08:00:2b:01:02:03', '08:00:2b:01:02:03:04:05', B'10101010', '((1,2),(3,4))', '{1,2,3}', '[(1,2),(3,4)]', '[(1,2),(3,4)]', 'a fat cat', 'fat & rat', '[2023-01-01 00:00:00,2023-01-02 00:00:00)', '16/B374D848', 'happy', '"a"=>"1", "b"=>"2"',
 			100
 		)`, tableName, i, integration.ToastValueLength, varcharVal)
 
@@ -549,6 +593,26 @@ var ExpectedPostgresData = map[string]interface{}{
 	"col_val_to_null_text":     "x",
 	"col_val_to_null_ts":       arrow.Timestamp(time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC).UnixMicro()),
 	"col_val_to_null_numeric":  testutils.Decimal("2.5000"),
+	"col_float_inf":            math.Inf(1),
+	"col_float_nan":            math.NaN(),
+	"col_time":                 "12:34:56.123456",
+	"col_timetz":               "12:34:56.123456+05:30",
+	"col_money":                "$1,234.56",
+	"col_inet":                 "192.168.1.5/24",
+	"col_cidr":                 "192.168.100.128/25",
+	"col_macaddr":              "08:00:2b:01:02:03",
+	"col_macaddr8":             "08:00:2b:01:02:03:04:05",
+	"col_bit":                  "10101010",
+	"col_box":                  "(3,4),(1,2)",
+	"col_line":                 "{1,2,3}",
+	"col_lseg":                 "[(1,2),(3,4)]",
+	"col_path":                 "[(1,2),(3,4)]",
+	"col_tsvector":             "'a' 'cat' 'fat'",
+	"col_tsquery":              "'fat' & 'rat'",
+	"col_tsrange":              "[\"2023-01-01 00:00:00\",\"2023-01-02 00:00:00\")",
+	"col_pg_lsn":               "16/B374D848",
+	"col_enum":                 "happy",
+	"col_hstore":               "\"a\"=>\"1\", \"b\"=>\"2\"",
 }
 
 // ExpectedFilteredData is what the add and insert filtered rows share, for the decimal filter suites that keep
@@ -641,6 +705,26 @@ var ExpectedUpdatedData = map[string]interface{}{
 	"col_val_to_null_text":     nil,
 	"col_val_to_null_ts":       nil,
 	"col_val_to_null_numeric":  nil,
+	"col_float_nan":            math.Inf(1),
+	"col_float_inf":            math.Inf(-1),
+	"col_time":                 "23:59:59",
+	"col_timetz":               "01:02:03-08",
+	"col_money":                "-$99.99",
+	"col_inet":                 "10.0.0.1",
+	"col_cidr":                 "10.1.0.0/16",
+	"col_macaddr":              "08:00:2b:ff:fe:01",
+	"col_macaddr8":             "08:00:2b:ff:fe:01:02:03",
+	"col_bit":                  "01010101",
+	"col_box":                  "(5,5),(0,0)",
+	"col_line":                 "{4,5,6}",
+	"col_lseg":                 "[(5,6),(7,8)]",
+	"col_path":                 "((1,1),(2,2),(3,1))",
+	"col_tsvector":             "'mat' 'on' 'sat'",
+	"col_tsquery":              "'cat' | 'dog'",
+	"col_tsrange":              "(\"2024-01-01 00:00:00\",\"2024-06-01 00:00:00\"]",
+	"col_pg_lsn":               "0/16B3748",
+	"col_enum":                 "sad",
+	"col_hstore":               "\"c\"=>\"3\"",
 }
 
 // ExpectedCDCUpdatedData is the CDC update's row: "update" leaves col_toast unchanged, so Postgres
@@ -728,6 +812,26 @@ var PostgresToDestinationSchema = map[string]string{
 	"col_val_to_null_text":     "text",
 	"col_val_to_null_ts":       "timestamp",
 	"col_val_to_null_numeric":  "numeric(18,4)",
+	"col_float_nan":            "double precision",
+	"col_float_inf":            "double precision",
+	"col_time":                 "time",
+	"col_timetz":               "timetz",
+	"col_money":                "money",
+	"col_inet":                 "inet",
+	"col_cidr":                 "cidr",
+	"col_macaddr":              "macaddr",
+	"col_macaddr8":             "macaddr8",
+	"col_bit":                  "bit",
+	"col_box":                  "box",
+	"col_line":                 "line",
+	"col_lseg":                 "lseg",
+	"col_path":                 "path",
+	"col_tsvector":             "tsvector",
+	"col_tsquery":              "tsquery",
+	"col_tsrange":              "tsrange",
+	"col_pg_lsn":               "pg_lsn",
+	"col_enum":                 "olake_mood",
+	"col_hstore":               "hstore",
 }
 
 var UpdatedPostgresToDestinationSchema = map[string]string{
@@ -795,6 +899,26 @@ var UpdatedPostgresToDestinationSchema = map[string]string{
 	"col_val_to_null_text":     "text",
 	"col_val_to_null_ts":       "timestamp",
 	"col_val_to_null_numeric":  "numeric(18,4)",
+	"col_float_nan":            "double precision",
+	"col_float_inf":            "double precision",
+	"col_time":                 "time",
+	"col_timetz":               "timetz",
+	"col_money":                "money",
+	"col_inet":                 "inet",
+	"col_cidr":                 "cidr",
+	"col_macaddr":              "macaddr",
+	"col_macaddr8":             "macaddr8",
+	"col_bit":                  "bit",
+	"col_box":                  "box",
+	"col_line":                 "line",
+	"col_lseg":                 "lseg",
+	"col_path":                 "path",
+	"col_tsvector":             "tsvector",
+	"col_tsquery":              "tsquery",
+	"col_tsrange":              "tsrange",
+	"col_pg_lsn":               "pg_lsn",
+	"col_enum":                 "olake_mood",
+	"col_hstore":               "hstore",
 }
 
 var ExpectedPostgresDefaultCDCColumnsSchema = map[string]string{
@@ -838,6 +962,24 @@ var PostgresTypeMapping = map[string]string{
 	"varbit":           "string",
 	"varchar":          "string",
 	"xml":              "string",
+	"time":             "string",
+	"timetz":           "string",
+	"money":            "string",
+	"inet":             "string",
+	"cidr":             "string",
+	"macaddr":          "string",
+	"macaddr8":         "string",
+	"bit":              "string",
+	"box":              "string",
+	"line":             "string",
+	"lseg":             "string",
+	"path":             "string",
+	"tsvector":         "string",
+	"tsquery":          "string",
+	"tsrange":          "string",
+	"pg_lsn":           "string",
+	"olake_mood":       "string",
+	"hstore":           "string",
 }
 
 // PostgresSettingsTable2 is the second table's own partition regex, filter and excluded column. It partitions on a string
