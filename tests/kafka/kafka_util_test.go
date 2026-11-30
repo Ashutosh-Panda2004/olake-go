@@ -110,9 +110,9 @@ var (
 	jsonUpdatedValue = []byte(`{"int_value": 100,"float_value": 99.99,"boolean": true,"timestamp_value": "2026-03-22T14:30:00Z","timestamp_micro_value": "2026-03-22T14:30:00.573605Z","string_value": "test_string", "col_excluded": 101, "col_included": 102, "int_edge": -9223372036854775808, "int_zero": -1, "int_over": 18446744073709551616, "float_max": -1.7976931348623157e308, "float_tiny": -5e-324, "float_negzero": 0.0, "float_prec": 1e-10, "string_empty": null, "string_special": "", "bool_val_to_null": null, "int_val_to_null": null, "float_val_to_null": null, "ts_far": "1969-12-31T23:59:59Z", "ts_offset": "2026-03-22T14:30:00-08:00", "ts_val_to_null": null}`)
 	jsonFilterValue  = []byte(`{"string_value": "","float_value": 99.99,"col_excluded": 101}`)
 
-	// The second JSON table (key kafka_two) carries the same messages with a different string_value.
-	jsonValueTable2        = []byte(`{"int_value": 100,"float_value": 99.99,"boolean": true,"timestamp_value": "2026-03-22T14:30:00Z","timestamp_micro_value": "2026-03-22T14:30:00.573605Z","string_value": "test_string_2", "col_excluded": 101}`)
-	jsonUpdatedValueTable2 = []byte(`{"int_value": 100,"float_value": 99.99,"boolean": true,"timestamp_value": "2026-03-22T14:30:00Z","timestamp_micro_value": "2026-03-22T14:30:00.573605Z","string_value": "test_string_2", "col_excluded": 101, "col_included": 102}`)
+	// The second JSON table (key kafka_two) carries the same messages (all datatype fields) with a different string_value.
+	jsonValueTable2        = withStringValue(jsonValue, "test_string_2")
+	jsonUpdatedValueTable2 = withStringValue(jsonUpdatedValue, "test_string_2")
 
 	upsertKey          = []byte(`{"key":"upsert-key"}`)
 	upsertAdd          = jsonValue
@@ -1041,4 +1041,9 @@ var KafkaTypeMapping = map[string]string{
 	"int":       "int",
 	"string":    "string",
 	"timestamp": "timestamp",
+}
+
+// withStringValue returns the JSON message with its string_value replaced.
+func withStringValue(message []byte, value string) []byte {
+	return bytes.Replace(message, []byte(`"string_value": "test_string"`), []byte(`"string_value": "`+value+`"`), 1)
 }
