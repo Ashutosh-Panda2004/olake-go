@@ -820,8 +820,8 @@ func (v S3TestVariant) mergeWriterExpectations(table *integration.TableSpec, see
 	if table == nil {
 		return
 	}
-	maps.Copy(table.ExpectedData, v.WriterExpectedData(seed))
-	maps.Copy(table.ExpectedUpdatedData, v.WriterExpectedData(updated))
+	maps.Copy(table.ExpectedData[integration.DefaultRowKey], v.WriterExpectedData(seed))
+	maps.Copy(table.ExpectedUpdatedData[integration.DefaultRowKey], v.WriterExpectedData(updated))
 }
 
 // applyParquetStreamingMode pins parquet.streaming_enabled in this config's source.json

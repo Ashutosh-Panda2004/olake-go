@@ -45,15 +45,15 @@ func postgresTestConfig(t *testing.T, opts ...testutils.TestConfigOption) *testu
 func postgresTables() map[string]*integration.TableSpec {
 	return map[string]*integration.TableSpec{
 		"postgres": {
-			ExpectedData:              ExpectedPostgresData,
+			ExpectedData:              integration.Row(ExpectedPostgresData),
 			DestinationDataTypeSchema: PostgresToDestinationSchema,
 		},
 		// A second table with the same schema; its stream is cloned from the first table's at run time. Its rows
 		// differ in col_character_varying (its add and update operations rewrite it); the schemas are inherited.
 		"postgres_two": {
-			ExpectedData:           ExpectedPostgresDataTable2,
-			ExpectedUpdatedData:    ExpectedUpdatedDataTable2,
-			ExpectedCDCUpdatedData: ExpectedCDCUpdatedDataTable2,
+			ExpectedData:           integration.Row(ExpectedPostgresDataTable2),
+			ExpectedUpdatedData:    integration.Row(ExpectedUpdatedDataTable2),
+			ExpectedCDCUpdatedData: integration.Row(ExpectedCDCUpdatedDataTable2),
 			Operations:             PostgresOperationsTable2,
 			Settings:               &PostgresSettingsTable2,
 		},
@@ -95,8 +95,8 @@ func TestPostgresUnchangedToastRecovery(t *testing.T) {
 // the replication slot the suite's source config points at.
 func postgresSyncConfig(t *testing.T, opts ...testutils.TestConfigOption) *integration.TestHandler {
 	cfg := postgresBaseConfig(t, opts...)
-	cfg.Tables[cfg.Driver].ExpectedUpdatedData = ExpectedUpdatedData
-	cfg.Tables[cfg.Driver].ExpectedCDCUpdatedData = ExpectedCDCUpdatedData
+	cfg.Tables[cfg.Driver].ExpectedUpdatedData = integration.Row(ExpectedUpdatedData)
+	cfg.Tables[cfg.Driver].ExpectedCDCUpdatedData = integration.Row(ExpectedCDCUpdatedData)
 	cfg.Tables[cfg.Driver].UpdatedDestinationDataTypeSchema = UpdatedPostgresToDestinationSchema
 	createReplicationSlot(t, cfg.TestConfig)
 	return cfg
@@ -142,7 +142,7 @@ func TestPostgresDecimalSync(t *testing.T) {
                         }
                     ]
                 }`
-				cfg.Tables[cfg.Driver].ExpectedData = ExpectedFilteredData
+				cfg.Tables[cfg.Driver].ExpectedData = integration.Row(ExpectedFilteredData)
 			},
 		},
 		{

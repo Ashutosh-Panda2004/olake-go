@@ -43,14 +43,14 @@ func db2TestConfig(t *testing.T, opts ...testutils.TestConfigOption) *testutils.
 func db2Tables() map[string]*integration.TableSpec {
 	return map[string]*integration.TableSpec{
 		"db2": {
-			ExpectedData:              ExpectedDB2Data,
+			ExpectedData:              integration.Row(ExpectedDB2Data),
 			DestinationDataTypeSchema: DB2ToDestinationSchema,
 		},
 		// A second table with the same schema; its stream is cloned from the first table's at run time. It inherits
 		// the first table's expected rows and schemas, so only its settings are set here.
 		"db2_two": {
-			ExpectedData:        ExpectedDB2DataTable2,
-			ExpectedUpdatedData: ExpectedUpdatedDB2DataTable2,
+			ExpectedData:        integration.Row(ExpectedDB2DataTable2),
+			ExpectedUpdatedData: integration.Row(ExpectedUpdatedDB2DataTable2),
 			Operations:          DB2OperationsTable2,
 			Settings:            &DB2SettingsTable2,
 		},
@@ -71,7 +71,7 @@ func TestDB2Discover(t *testing.T) {
 // db2SyncConfig adds to db2BaseConfig what the sync suites verify after the update sync.
 func db2SyncConfig(t *testing.T, opts ...testutils.TestConfigOption) *integration.TestHandler {
 	cfg := db2BaseConfig(t, opts...)
-	cfg.Tables[cfg.Driver].ExpectedUpdatedData = ExpectedUpdatedDB2Data
+	cfg.Tables[cfg.Driver].ExpectedUpdatedData = integration.Row(ExpectedUpdatedDB2Data)
 	cfg.Tables[cfg.Driver].UpdatedDestinationDataTypeSchema = UpdatedDB2ToDestinationSchema
 	return cfg
 }
@@ -116,7 +116,7 @@ func TestDB2DecimalSync(t *testing.T) {
                         }
                     ]
                 }`
-				cfg.Tables[cfg.Driver].ExpectedData = ExpectedFilteredDB2Data
+				cfg.Tables[cfg.Driver].ExpectedData = integration.Row(ExpectedFilteredDB2Data)
 			},
 		},
 		{

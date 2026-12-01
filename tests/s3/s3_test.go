@@ -30,15 +30,15 @@ func s3TestConfig(t *testing.T, variant S3TestVariant, opts ...testutils.TestCon
 func s3Tables(variant S3TestVariant) map[string]*integration.TableSpec {
 	return map[string]*integration.TableSpec{
 		"s3": {
-			ExpectedData:              variant.ExpectedRowData(seedValues),
-			ExpectedUpdatedData:       variant.ExpectedRowData(updatedValues),
+			ExpectedData:              integration.Row(variant.ExpectedRowData(seedValues)),
+			ExpectedUpdatedData:       integration.Row(variant.ExpectedRowData(updatedValues)),
 			DestinationDataTypeSchema: variant.DestinationSchema,
 		},
 		// A second table with the same schema; its stream is cloned from the first table's at run time. Its files
 		// carry another Str (its operations upload them); the schemas are inherited.
 		"s3_two": {
-			ExpectedData:        variant.ExpectedRowData(seedValuesTable2),
-			ExpectedUpdatedData: variant.ExpectedRowData(updatedValuesTable2),
+			ExpectedData:        integration.Row(variant.ExpectedRowData(seedValuesTable2)),
+			ExpectedUpdatedData: integration.Row(variant.ExpectedRowData(updatedValuesTable2)),
 			Operations:          S3OperationsTable2,
 			Settings:            s3SettingsTable2(variant),
 		},
