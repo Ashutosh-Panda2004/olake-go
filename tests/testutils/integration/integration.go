@@ -36,6 +36,7 @@ type TestHandler struct {
 	UpsertAddOp             string
 	UpsertUpdateOp          string
 	SkipTombstone           bool
+	MultiTableSource        *MultiTableSource // the driver's source access for TestMultiTableCDC; nil for drivers that do not run it
 }
 
 // TableSpec is one table of a suite: the data a verify expects of it. A single-table suite has one
