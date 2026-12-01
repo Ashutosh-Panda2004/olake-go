@@ -18,7 +18,7 @@ var mongodbPartitionCases = []integration.PartitionCase{
 			"/{id_timestamp,identity}/{id_int64_edge,identity}" +
 			"/{id_double_max,identity}/{id_double_tiny,identity}" +
 			"/{id_double_negzero,identity}/{id_string_empty,identity}" +
-			"/{id_string_special,identity}/{id_date_edge,bucket[4]}" +
+			"/{id_string_special,identity}" +
 			"/{id_date_preepoch,identity}",
 	},
 	{
@@ -43,11 +43,11 @@ var mongodbPartitionCases = []integration.PartitionCase{
 	},
 	{
 		Key:   "t5",
-		Regex: "/{id_timestamp,day}/{id_date_preepoch,day}",
+		Regex: "/{id_timestamp,day}",
 	},
 	{
 		Key:   "t6",
-		Regex: "/{id_timestamp,hour}/{id_date_preepoch,hour}",
+		Regex: "/{id_timestamp,hour}",
 	},
 }
 

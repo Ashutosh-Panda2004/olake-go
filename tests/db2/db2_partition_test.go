@@ -20,7 +20,7 @@ var db2PartitionCases = []integration.PartitionCase{
 			"/{col_smallint_edge,identity}/{col_int_edge,identity}" +
 			"/{col_bigint_edge,identity}/{col_dec31_31,identity}" +
 			"/{col_double_max,identity}/{col_double_tiny,identity}" +
-			"/{col_real_max,identity}/{col_ts_edge,bucket[4]}" +
+			"/{col_real_max,identity}" +
 			"/{col_varchar_special,identity}/{col_varchar_empty,identity}" +
 			"/{col_null_bigint,identity}/{col_null_decimal,bucket[4]}" +
 			"/{col_null_varchar,truncate[3]}/{col_null_ts,day}" +

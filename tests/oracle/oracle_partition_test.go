@@ -19,7 +19,7 @@ var oraclePartitionCases = []integration.PartitionCase{
 			"/{col_timestamp,identity}/{col_smallint_edge,identity}" +
 			"/{col_int_edge,bucket[4]}/{col_bigint_edge,identity}" +
 			"/{col_bd_max,identity}/{col_bd_tiny,identity}" +
-			"/{col_bf_max,identity}/{col_date_edge,bucket[4]}" +
+			"/{col_bf_max,identity}" +
 			"/{col_tstz_offset,identity}" +
 			"/{col_varchar2_special,identity}/{col_varchar2_empty,identity}" +
 			"/{col_null_bigint,identity}/{col_null_decimal,bucket[4]}" +

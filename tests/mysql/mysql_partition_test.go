@@ -17,15 +17,13 @@ var mysqlPartitionCases = []integration.PartitionCase{
 			"/{price_float_max,identity}/{price_double,identity}" +
 			"/{id_cursor_decimal,identity}/{name_varchar,identity}" +
 			"/{created_timestamp,identity}/{data_varbinary,identity}" +
-			"/{data_fixed_binary,identity}/{amount_decimal_9_2,bucket[4]}" +
+			"/{amount_decimal_9_2,bucket[4]}" +
 			"/{amount_decimal_38_30,bucket[4]}/{id_tinyint_edge,identity}" +
 			"/{id_mediumint_edge,truncate[10]}/{id_int_edge,identity}" +
-			"/{id_bigint_edge,identity}/{id_int_unsigned_max,identity}" +
-			"/{id_bigint_unsigned_max,identity}/{price_double_max,identity}" +
-			"/{price_double_tiny,identity}/{price_double_negzero,identity}" +
-			"/{col_decimal_neg,identity}/{name_text_special,identity}" +
+			"/{id_int_unsigned_max,identity}" +
+			"/{price_double_negzero,identity}" +
 			"/{name_text_empty,identity}/{col_date_edge,identity}" +
-			"/{col_datetime_edge,bucket[4]}/{col_timestamp_edge,identity}" +
+			"/{col_datetime_edge,bucket[4]}" +
 			"/{col_tinyblob,identity}/{col_null_decimal,bucket[4]}" +
 			"/{col_null_text,truncate[3]}/{col_null_datetime,day}" +
 			"/{col_null_double,identity}/{col_null_blob,bucket[4]}" +
@@ -62,11 +60,11 @@ var mysqlPartitionCases = []integration.PartitionCase{
 	},
 	{
 		Key:   "t5",
-		Regex: "/{created_timestamp,day}",
+		Regex: "/{created_timestamp,day}/{name_text_special,identity}/{id_bigint_unsigned_max,identity}/{data_fixed_binary,identity}",
 	},
 	{
 		Key:   "t6",
-		Regex: "/{created_timestamp,hour}",
+		Regex: "/{created_timestamp,hour}/{price_double_max,identity}/{price_double_tiny,identity}/{col_decimal_neg,identity}/{id_bigint_edge,identity}/{col_timestamp_edge,identity}",
 	},
 }
 

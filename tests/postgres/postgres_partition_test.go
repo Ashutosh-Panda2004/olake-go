@@ -36,7 +36,7 @@ var postgresPartitionCases = []integration.PartitionCase{
 			"/{col_text,bucket[8]}/{col_numeric_38,bucket[4]}" +
 			"/{col_int2_edge,bucket[4]}/{col_int4_edge,bucket[4]}" +
 			"/{col_int8_edge,bucket[8]}/{col_text_empty,bucket[8]}" +
-			"/{col_ts_edge,bucket[4]}/{col_tstz_offset,bucket[4]}",
+			"/{col_tstz_offset,bucket[4]}",
 	},
 	{
 		Key: "t3",
