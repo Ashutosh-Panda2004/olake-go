@@ -25,6 +25,7 @@ type TestHandler struct {
 	icebergDestination               string
 	ExpectedData                     map[string]interface{}
 	ExpectedUpdatedData              map[string]interface{}
+	ExpectedCDCUpdatedData           map[string]interface{} // expected row after the CDC update when CDC leaves columns out; nil means use ExpectedUpdatedData
 	DestinationDataTypeSchema        map[string]string
 	UpdatedDestinationDataTypeSchema map[string]string
 	DefaultCDCColumnsSchema          map[string]string
@@ -34,6 +35,7 @@ type TestHandler struct {
 	UpsertAddOp                      string
 	UpsertUpdateOp                   string
 	SkipTombstone                    bool
+	MultiTableSource                 *MultiTableSource // the driver's source access for TestMultiTableCDC; nil for drivers that do not run it
 }
 
 // reset table and add back data to the table, then reset the catalog so the scenario starts fresh
