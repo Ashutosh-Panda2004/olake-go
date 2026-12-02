@@ -30,7 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         driver: [postgres]
-        case: [full_refresh, cdc]
+        case: [full_refresh, cdc, incremental]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7

@@ -24,13 +24,13 @@ const (
 	MinPeakShare = 0.80
 )
 
-// TestHandler is one driver's memory check: a sync of the tables the driver has seeded, run in a
-// container capped at MemoryLimitMiB.
+// TestHandler is one memory case: syncs of the table the driver has seeded, each in a container capped
+// at a hardcoded limit.
 type TestHandler struct {
 	*testutils.TestConfig
-	SyncMode         string
-	BackfillLimitMiB int
-	ChangesLimitMiB  int
+	SyncMode               string
+	BackfillMemoryLimitMiB int
+	ChangesMemoryLimitMiB  int
 }
 
 // TestMemory runs all the backfill at backfill limit, and the sync with state with changes limit.
@@ -48,12 +48,16 @@ func (th *TestHandler) TestMemory(t *testing.T) {
 		t.Fatal(testutils.RenderOlakeFailure(code, err, out))
 	}
 	err = th.Catalog().Edit(func(doc map[string]any) error {
-		testutils.SelectedStreamEntry(doc, th.Namespace, th.GetTableName())["sync_mode"] = th.SyncMode
+		entry := testutils.SelectedStreamEntry(doc, th.Namespace, th.GetTableName())
+		entry["sync_mode"] = th.SyncMode
+		if th.SyncMode == "incremental" {
+			entry["cursor_field"] = th.CursorField
+		}
 		return nil
 	})
 	require.NoErrorf(t, err, "failed to set sync_mode %s", th.SyncMode)
 
-	if !t.Run("Backfill", func(t *testing.T) { th.runCappedSync(ctx, t, false, th.BackfillLimitMiB) }) {
+	if !t.Run("Backfill", func(t *testing.T) { th.runCappedSync(ctx, t, false, th.BackfillMemoryLimitMiB) }) {
 		return
 	}
 	if th.SyncMode == "full_refresh" {
@@ -61,7 +65,7 @@ func (th *TestHandler) TestMemory(t *testing.T) {
 	}
 
 	th.ExecuteQuery(ctx, t, th.TestConfig, "memory_update")
-	t.Run("Changes", func(t *testing.T) { th.runCappedSync(ctx, t, true, th.ChangesLimitMiB) })
+	t.Run("Changes", func(t *testing.T) { th.runCappedSync(ctx, t, true, th.ChangesMemoryLimitMiB) })
 }
 
 // runCappedSync runs one sync with --memory and --memory-swap both at limitMiB, so going over it is an OOM kill.

@@ -23,8 +23,8 @@ const (
 
 	// memorySeedRows is about 4 GiB of table: two full 2 GiB backfill chunks, so that two threads are occupied fully.
 	memorySeedRows = 33_000_000
-	// memoryUpdateRows is how many seeded rows memory_update changes. The CDC sync's memory grows with it,
-	// so the cdc case's ChangesLimitMiB holds for this count only.
+	// memoryUpdateRows is how many seeded rows memory_update changes. The CDC and incremental syncs' memory
+	// grows with it, so their ChangesMemoryLimitMiB holds for this count only.
 	memoryUpdateRows = 5_000_000
 	// memoryCaseEnvVar names the one memory case a run executes; the memory-tests.yml matrix sets it per runner.
 	memoryCaseEnvVar = "OLAKE_MEMORY_TEST_CASE"
@@ -346,7 +346,8 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 			FROM generate_series(1, %[2]d) AS g`, integrationTestTable, memorySeedRows)
 
 	case "memory_update":
-		query = fmt.Sprintf("UPDATE %s SET col_int = col_int + 1 WHERE id <= %d", integrationTestTable, memoryUpdateRows)
+		// col_ts = now() puts the rows past the incremental cursor, the highest col_ts the backfill read.
+		query = fmt.Sprintf("UPDATE %s SET col_ts = now() WHERE id <= %d", integrationTestTable, memoryUpdateRows)
 
 	case "create-slot":
 		_, _ = db.ExecContext(ctx, fmt.Sprintf(`SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name = '%s' AND NOT active`, replicationSlot))

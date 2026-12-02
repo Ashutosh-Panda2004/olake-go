@@ -212,8 +212,9 @@ func TestPostgresPerformance(t *testing.T) {
 func TestPostgresMemory(t *testing.T) {
 	// One entry per case of the memory-tests.yml matrix.
 	testCases := map[string]memory.TestHandler{
-		"full_refresh": {SyncMode: "full_refresh", BackfillLimitMiB: 1525},
-		"cdc":          {SyncMode: "cdc", BackfillLimitMiB: 1525, ChangesLimitMiB: 1720},
+		"full_refresh": {SyncMode: "full_refresh", BackfillMemoryLimitMiB: 1525},
+		"cdc":          {SyncMode: "cdc", BackfillMemoryLimitMiB: 1525, ChangesMemoryLimitMiB: 1720},
+		"incremental":  {SyncMode: "incremental", BackfillMemoryLimitMiB: 1525, ChangesMemoryLimitMiB: 1670},
 	}
 	name := os.Getenv(memoryCaseEnvVar)
 	memoryTest, ok := testCases[name]
@@ -221,9 +222,12 @@ func TestPostgresMemory(t *testing.T) {
 
 	cfg, err := testutils.NewTestConfig(t, constants.Postgres, "public", ExecuteQuery)
 	require.NoError(t, err, "failed to build the test config")
+	// Read by the incremental case only.
+	cfg.CursorField = "col_ts"
 
 	cfg.ExecuteQuery(t.Context(), t, cfg, "memory_seed")
-	// After the seed: a slot made before it would make the sync's slot advance decode the seed's WAL.
+	// Every case needs the slot, since source.json selects CDC. It is made after the seed, so that the cdc
+	// case's slot advance does not decode the seed's WAL.
 	createReplicationSlot(t, cfg)
 
 	memoryTest.TestConfig = cfg
