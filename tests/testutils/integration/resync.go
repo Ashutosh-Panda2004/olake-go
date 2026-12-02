@@ -110,6 +110,27 @@ func (th *TestHandler) TestConcurrentSchemaEvolution(t *testing.T, steps ...Conc
 	})
 }
 
+// TestConcurrentBackfill tests a backfill read by several chunk readers at once: the source holds more data than one chunk
+// (the suite sets a small chunk size, see testutils.WithBackfillChunkSizeMB), so the sync splits it into chunks that run on
+// concurrent threads, all writing the one destination table. Documents of different chunks differ in shape, so the threads
+// meet different columns and types at the same time. One full refresh must succeed, and afterwards the destination must
+// hold wantRows rows without duplicates by _olake_id, and each column of columns must hold exactly the values listed (numbers
+// compare as numbers). The destination type of each such column is logged.
+func (th *TestHandler) TestConcurrentBackfill(t *testing.T, wantRows int64, columns map[string][]any) {
+	th.runResyncScenario(t, func(ctx context.Context, t *testing.T, table string) {
+		spark := getSparkSession(ctx, t)
+		th.sync(ctx, t, "full refresh", false)
+
+		require.Equal(t, wantRows, rowCount(ctx, t, spark, table), "rows after the backfill")
+		for column, want := range columns {
+			got := columnValues(ctx, t, spark, table, column)
+			t.Logf("after the backfill: column %s holds %d values, type %s", column, len(got), columnType(ctx, t, spark, table, column))
+			require.Equal(t, normalizedValues(want), got, "values in column %q after the backfill", column)
+		}
+		require.Equal(t, wantRows, countSpark(ctx, t, spark, "SELECT count(DISTINCT _olake_id) as cnt FROM "+table), "duplicate rows by _olake_id after the backfill")
+	})
+}
+
 // columnValues is every non-null value of a column of the destination table, normalized and sorted (see normalizedValues).
 // A column the destination lacks fails the query.
 func columnValues(ctx context.Context, t *testing.T, spark sql.SparkSession, table, column string) []string {
