@@ -39,6 +39,11 @@ on:
   merge_group:
     types: [checks_requested]
 
+# A new push to a PR cancels that PR's older run; push and manual runs each get their own group.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   preflight:
     name: Pre-Validation
@@ -291,7 +296,7 @@ jobs:
     name: Backward Compatibility with Older Releases
     needs: approve
     if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'master')) && needs.approve.outputs.drivers-with-compatibility-tests != '[]'
-    runs-on: 16gb-runner
+    runs-on: ubuntu-latest
     environment: ${{ github.event_name == 'pull_request' && needs.approve.outputs.attempt != github.run_attempt && !(github.head_ref == 'staging' && github.base_ref == 'master') && 'integration_tests' || '' }}
     timeout-minutes: 90
     strategy:
@@ -330,7 +335,8 @@ jobs:
       actions: read
       id-token: write
       contents: read
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: its x64 machines vary in CPU speed, which swings the RPS this job gates on.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     concurrency:
       group: performance-tests-${{ matrix.driver }}
