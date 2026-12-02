@@ -20,6 +20,9 @@ import (
 
 const (
 	cdcPublicationName = "performance_publication"
+
+	// memorySeedRows is about 4 GiB of table: two full 2 GiB backfill chunks, so that two threads are occupied fully.
+	memorySeedRows = 33_000_000
 )
 
 // performanceCDCStreams is the CDC stream set the performance suite drives, shared between the
@@ -326,6 +329,16 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 		query = fmt.Sprintf(`INSERT INTO %s (col_text)
 			SELECT md5(random()::text) || md5(random()::text) || md5(random()::text)
 			FROM generate_series(1, %d)`, integrationTestTable, integration.RollingSeedRows)
+
+	case "memory_seed":
+		query = fmt.Sprintf(`
+			CREATE TABLE %[1]s (
+				id BIGSERIAL PRIMARY KEY, col_int INT, col_bigint BIGINT, col_text TEXT,
+				col_ts TIMESTAMPTZ, col_numeric NUMERIC, col_bool BOOLEAN, col_uuid UUID
+			);
+			INSERT INTO %[1]s (col_int, col_bigint, col_text, col_ts, col_numeric, col_bool, col_uuid)
+			SELECT g, g * 7, md5(g::text), now() - g * interval '1 second', g / 3.0, g %% 2 = 0, gen_random_uuid()
+			FROM generate_series(1, %[2]d) AS g`, integrationTestTable, memorySeedRows)
 
 	case "create-slot":
 		_, _ = db.ExecContext(ctx, fmt.Sprintf(`SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name = '%s' AND NOT active`, replicationSlot))

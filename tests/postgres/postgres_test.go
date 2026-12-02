@@ -8,6 +8,7 @@ import (
 	"github.com/datazip-inc/olake/tests/testutils/compatibility"
 	"github.com/datazip-inc/olake/tests/testutils/constants"
 	"github.com/datazip-inc/olake/tests/testutils/integration"
+	"github.com/datazip-inc/olake/tests/testutils/memory"
 	"github.com/datazip-inc/olake/tests/testutils/performance"
 	"github.com/datazip-inc/olake/tests/testutils/require"
 	_ "github.com/lib/pq"
@@ -200,6 +201,22 @@ func TestPostgresPerformance(t *testing.T) {
 	}
 
 	perf.TestPerformance(t)
+}
+
+// TestPostgresMemory tests the memory limit of the postgres driver, it fails in case of OOM greater than the hardcoded limit or x% less than the limit.
+func TestPostgresMemory(t *testing.T) {
+	cfg, err := testutils.NewTestConfig(t, constants.Postgres, "public", ExecuteQuery)
+	require.NoError(t, err, "failed to build the test config")
+
+	cfg.ExecuteQuery(t.Context(), t, cfg, "memory_seed")
+	// After the seed: a slot made before it would make the sync's slot advance decode the seed's WAL.
+	createReplicationSlot(t, cfg)
+
+	memoryTest := &memory.TestHandler{
+		TestConfig:     cfg,
+		MemoryLimitMiB: 1525,
+	}
+	memoryTest.TestMemory(t)
 }
 
 // TestPostgresCompatibility pins the backward-compatibility contract: the same scenarios run twice in

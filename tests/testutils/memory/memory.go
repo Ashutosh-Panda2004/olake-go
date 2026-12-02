@@ -1,0 +1,112 @@
+package memory
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"os/exec"
+	"testing"
+	"time"
+
+	"github.com/datazip-inc/olake/tests/testutils"
+	"github.com/datazip-inc/olake/tests/testutils/require"
+)
+
+const (
+	icebergDestinationFile = "iceberg_s3_destination.json"
+
+	// maxThreads is the source's max_threads every memory limit is measured with.
+	maxThreads = 2
+
+	// LimitBuffer is the headroom percent buffer considering the new peak value.
+	LimitBuffer = 0.25
+	// If the peak is than this percent of current threshold then test fails, and threshold value needs to be updated.
+	MinPeakShare = 0.65
+)
+
+// TestHandler is one driver's memory check: a sync of the tables the driver has seeded, run in a
+// container capped at MemoryLimitMiB.
+type TestHandler struct {
+	*testutils.TestConfig
+	MemoryLimitMiB int
+}
+
+// TestMemory syncs the seeded tables once with no state under the cap and fails if the kernel OOM-killed any
+// process in the container, olake or its Java writer, if the sync ran past SyncTimeout, if it failed,
+// or if its peak working set stayed under MinPeakShare of the limit.
+func (th *TestHandler) TestMemory(t *testing.T) {
+	ctx := t.Context()
+
+	err := testutils.EditJSONFile(th.GetFilePath("source.json"), func(source map[string]any) error {
+		source["max_threads"] = maxThreads
+		return nil
+	})
+	require.NoError(t, err, "failed to set max_threads in source.json")
+
+	code, out, err := testutils.RunOlake(ctx, t, th.TestConfig, testutils.DiscoverArgs()...)
+	if err != nil || code != 0 {
+		t.Fatal(testutils.RenderOlakeFailure(code, err, out))
+	}
+
+	th.runCappedSync(ctx, t)
+}
+
+// runCappedSync runs the sync within the providede limit in test case, so that a OOM kill can be detected.
+func (th *TestHandler) runCappedSync(ctx context.Context, t *testing.T) {
+	name := th.UniqueID()
+
+	limit := fmt.Sprintf("%dm", th.MemoryLimitMiB)
+	// --memory and --memory-swap are used to cap the container's memory usage.
+	flags := []string{"--add-host", "host.docker.internal:host-gateway", "--name", name, "--rm=false", "-d",
+		"--memory", limit, "--memory-swap", limit}
+	syncArgs := testutils.SyncArgs(th.TestConfig, false, icebergDestinationFile)
+	out, err := exec.CommandContext(ctx, "docker", testutils.DockerRunArgs(th.TestConfig, flags, syncArgs)...).CombinedOutput()
+	require.NoErrorf(t, err, "failed to start the sync container %s: %s", name, out)
+
+	var running, oomKilled bool
+	var exitCode, peakMiB int
+	deadline := time.Now().Add(testutils.SyncTimeout)
+	for {
+		state, err := exec.Command("docker", "inspect", "-f", "{{.State.Running}} {{.State.OOMKilled}} {{.State.ExitCode}}", name).Output()
+		require.NoErrorf(t, err, "failed to inspect the sync container %s", name)
+		_, err = fmt.Sscan(string(state), &running, &oomKilled, &exitCode)
+		require.NoErrorf(t, err, "failed to read the state of the sync container %s: %q", name, state)
+		if !running || oomKilled || time.Now().After(deadline) {
+			break
+		}
+		peakMiB = max(peakMiB, workingSetMiB(name))
+		time.Sleep(time.Second)
+	}
+
+	// Logged on every outcome: the peaks of many runs are what the limit and its margins are set from.
+	t.Logf("sync of driver %s peaked at %d MiB, %.1f%% of its %d MiB limit (oom killed: %t)",
+		th.Driver, peakMiB, 100*float64(peakMiB)/float64(th.MemoryLimitMiB), th.MemoryLimitMiB, oomKilled)
+
+	logs, err := exec.Command("docker", "logs", name).CombinedOutput()
+	require.NoErrorf(t, err, "failed to read the logs of the sync container %s", name)
+	require.Falsef(t, oomKilled, "sync of driver %s went over its memory limit of %d MiB: a process in the container was OOM-killed\n%s",
+		th.Driver, th.MemoryLimitMiB, logs)
+	require.Falsef(t, running, "sync of driver %s did not finish within %s\n%s", th.Driver, testutils.SyncTimeout, logs)
+	if exitCode != 0 {
+		t.Fatal(testutils.RenderOlakeFailure(exitCode, nil, logs))
+	}
+
+	require.GreaterOrEqualf(t, float64(peakMiB), MinPeakShare*float64(th.MemoryLimitMiB),
+		"sync of driver %s peaked at %d MiB, under %.0f%% of its %d MiB limit: set the limit to %d MiB, the peak plus %.0f%%",
+		th.Driver, peakMiB, MinPeakShare*100, th.MemoryLimitMiB, int(math.Ceil(float64(peakMiB)*(1+LimitBuffer))), LimitBuffer*100)
+}
+
+// workingSetMiB reads the container's working set
+func workingSetMiB(name string) int {
+	out, err := exec.Command("docker", "exec", name, "sh", "-c",
+		"cat /sys/fs/cgroup/memory.current; grep '^inactive_file ' /sys/fs/cgroup/memory.stat").Output()
+	if err != nil {
+		return 0
+	}
+	var current, inactive int64
+	if _, err := fmt.Sscanf(string(out), "%d\ninactive_file %d", &current, &inactive); err != nil {
+		return 0
+	}
+	// Drop the file cache the kernel frees before an OOM kill, and convert bytes to MiB.
+	return int((current - inactive) >> 20)
+}
