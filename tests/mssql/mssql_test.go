@@ -178,3 +178,12 @@ func TestMSSQLCompatibility(t *testing.T) {
 
 	testHandler.RunBackwardCompatibility(t)
 }
+
+// TestMSSQLPartitionSync runs the common sync over the first table and every partition table. The filter and
+// excluded column are the first table's.
+func TestMSSQLPartitionSync(t *testing.T) {
+	t.Parallel()
+	cfg := mssqlSyncConfig(t)
+	cfg.Tables[cfg.Driver].RowKey = mssqlRowKey
+	cfg.TestPartitionTablesSync(t, integration.PartitionTables(MSSQLSettingsTable2, mssqlPartitionTables))
+}

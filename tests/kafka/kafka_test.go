@@ -352,6 +352,24 @@ func TestKafkaUpsert(t *testing.T) {
 	}
 }
 
+// TestKafkaPartitionSync runs the common sync over the first topic and every partition topic, once per message
+// format. The filter and excluded column are the first topic's.
+func TestKafkaPartitionSync(t *testing.T) {
+	t.Parallel()
+	t.Run("JSON-Format", func(t *testing.T) {
+		t.Parallel()
+		cfg := kafkaJSONBaseConfig(t)
+		cfg.Tables[cfg.Driver].RowKey = kafkaRowKeyColumn
+		cfg.TestPartitionTablesSync(t, integration.PartitionTables(KafkaJSONSettingsTable2, kafkaJSONPartitionCases, integration.PartitionIDKey(kafkaRowKey), integration.PartitionSeedOnly()))
+	})
+	t.Run("AVRO-Format", func(t *testing.T) {
+		t.Parallel()
+		cfg := kafkaAvroBaseConfig(t)
+		cfg.Tables[cfg.Driver].RowKey = kafkaRowKeyColumn
+		cfg.TestPartitionTablesSync(t, integration.PartitionTables(KafkaAvroSettingsTable2, kafkaAvroPartitionCases, integration.PartitionIDKey(kafkaRowKey), integration.PartitionSeedOnly()))
+	})
+}
+
 // TestKafkaConcurrentSchemaEvolution tests schema evolution while the partitions are read by concurrent writer threads (one
 // thread per partition, all writing the one destination table). See TestHandler.TestConcurrentSchemaEvolution; the column
 // types are logged after every step.
@@ -379,14 +397,14 @@ func TestKafkaConcurrentSchemaEvolution(t *testing.T) {
 		}
 		cfg.TestConcurrentSchemaEvolution(t,
 			integration.ConcurrentEvolutionStep{Operation: "evolve_second_partition", NewRows: 1, ColumnValues: map[string][]any{
-				"int_zero": append(zeros(seedJSONMessages), 5000000000),
+				"int_zero": append(zeros(seedJSONMessageCount), 5000000000),
 			}},
 			integration.ConcurrentEvolutionStep{Operation: "evolve_third_partition", NewRows: 1, ColumnValues: map[string][]any{
-				"int_zero":          append(zeros(seedJSONMessages+1), 5000000000),
+				"int_zero":          append(zeros(seedJSONMessageCount+1), 5000000000),
 				"col_new_partition": {"new column"},
 			}},
 			integration.ConcurrentEvolutionStep{Operation: "evolve_concurrent", NewRows: 3, ColumnValues: map[string][]any{
-				"int_zero":          append(zeros(seedJSONMessages+4), 5000000000),
+				"int_zero":          append(zeros(seedJSONMessageCount+4), 5000000000),
 				"col_new_partition": {"new column"},
 				"col_concurrent":    {"a", "b", "c"},
 				"col_fraction":      {1.5},

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,27 +14,197 @@ import (
 	"github.com/datazip-inc/olake/tests/testutils/require"
 )
 
-// PartitionCase is one partition table of a suite: the table key and the partition regex it is synced with.
-// A regex may list several fields, such as "/{col_int,bucket[4]}/{col_ts,day}". Iceberg rejects a second time
-// transform (year, month, day or hour) on a column that already has one.
+// PartitionValue is a column value of a seeded row: Source is the value written to the source (a SQL literal, as a
+// string, for the SQL drivers; the document or message field value for the others) and Expected the value as the
+// destination returns it. A nil Expected leaves the column unchecked, as the base row does.
+type PartitionValue struct {
+	Source   any
+	Expected any
+}
+
+// PartitionRow is a seeded row: the columns it sets, over a copy of the base row (row 1, the first table's row).
+type PartitionRow map[string]PartitionValue
+
+// PartitionCase is one partition table of a suite: the table key, the partition regex it is synced with and,
+// optionally, the rows the table holds next to the base rows. A regex may list several fields, such as
+// "/{col_int,bucket[4]}/{col_ts,day}". Iceberg rejects a second time transform (year, month, day or hour) on a column
+// that already has one.
+//
+// With Rows, every column of the regex must be set by at least one row, so the table has a row in another partition
+// for each of its fields. The table then holds, each under a RowKey value of its own range:
+//   - the seeded rows (full load): Rows in order from SeedID, then a twin of the first, so two rows share every partition;
+//   - their copies (insert): one per row of Rows from CopyID, with the same values, so each lands in its row's partition.
+//
+// The update moves every row of Rows to the partition of the next one (the last to the first's), and the delete
+// removes the first row and the twin. The driver runs these as the operations SeedAddOp, SeedInsertOp, SeedUpdateOp
+// and SeedDeleteOp, which follow the standard add, insert, update and delete, and sets RowKey on the first table to
+// the unique column the ids are written to.
 type PartitionCase struct {
 	Key   string
 	Regex string
+	Rows  []PartitionRow
+
+	idKey    func(id int64) any // see PartitionIDKey
+	seedOnly bool               // see PartitionSeedOnly
+	noDelete bool               // see PartitionNoDelete
+	// keyColumn is the column that tells rows apart (the table's RowKey): every row has a value of its own there, so a
+	// regex partitioning on it needs no row that sets it
+	keyColumn string
 }
 
-// PartitionTables builds one table per case. Every table is a clone of the first table (same schema, same
-// rows, same default operations) and inherits its expected rows and schemas, so only its partition regex
-// differs. A table's Settings replace the partition regex, filter and excluded column together, so base
-// carries the filter and excluded column of the first table; its PartitionRegex is ignored.
-func PartitionTables(base TableSettings, cases []PartitionCase) map[string]*TableSpec {
+// key is the value of the RowKey column for the row with the given id: the id itself unless PartitionIDKey says
+// otherwise.
+func (c PartitionCase) key(id int64) any {
+	if c.idKey == nil {
+		return id
+	}
+	return c.idKey(id)
+}
+
+// The ids of the seeded rows and of their copies, and the operations a driver runs for them.
+const (
+	SeedID int64 = 100
+	CopyID int64 = 200
+
+	SeedAddOp    = "add_seed"
+	SeedInsertOp = "insert_seed"
+	SeedUpdateOp = "update_seed"
+	SeedDeleteOp = "delete_seed"
+)
+
+// SeedRows are the case's Rows with a twin of the first at the end.
+func (c PartitionCase) SeedRows() []PartitionRow {
+	return append(slices.Clone(c.Rows), c.Rows[0])
+}
+
+// Columns are the columns the regex partitions on, in order.
+func (c PartitionCase) Columns() []string {
+	var columns []string
+	for _, field := range strings.Split(strings.Trim(c.Regex, "/"), "/") {
+		column, _, _ := strings.Cut(strings.Trim(field, "{}"), ",")
+		columns = append(columns, column)
+	}
+	return columns
+}
+
+// seededData is the expected rows for the full load and the insert: base for every row no key names (the add case's
+// rows and the insert case's row), and base with the row's columns for each seeded row and each copy.
+func (c PartitionCase) seededData(base map[string]any) ExpectedRows {
+	expected := Row(base)
+	for i, row := range c.SeedRows() {
+		overrides := map[string]any{}
+		for column, value := range row {
+			if value.Expected != nil {
+				overrides[column] = value.Expected
+			}
+		}
+		expected[c.key(SeedID+int64(i))] = testutils.Override(base, overrides)
+		if i < len(c.Rows) && !c.seedOnly {
+			expected[c.key(CopyID+int64(i))] = expected[c.key(SeedID+int64(i))]
+		}
+	}
+	return expected
+}
+
+// movedData is the expected rows after the update: updated for every row no key names, the partition columns of the
+// next row for each moved row, and its own for each copy. These entries name only the partition columns: a row is
+// checked on the columns its expected row names, and the update changes the type of columns that are not partitioned on.
+func (c PartitionCase) movedData(updated, base map[string]any) ExpectedRows {
+	expected := Row(updated)
+	partitionColumns := func(row PartitionRow) map[string]any {
+		values := map[string]any{}
+		for _, column := range c.Columns() {
+			expected := base[column]
+			if value, ok := row[column]; ok {
+				expected = value.Expected
+			}
+			// a column with no expected value (the base row leaves it out, or the case gives nil) is not checked
+			if expected != nil {
+				values[column] = expected
+			}
+		}
+		return values
+	}
+	for i, row := range c.Rows {
+		if c.seedOnly {
+			// the source cannot change a row it wrote: it keeps the partition columns it was seeded with, and has no copy
+			expected[c.key(SeedID+int64(i))] = partitionColumns(row)
+			continue
+		}
+		expected[c.key(SeedID+int64(i))] = partitionColumns(c.Rows[(i+1)%len(c.Rows)])
+		expected[c.key(CopyID+int64(i))] = partitionColumns(row)
+	}
+	return expected
+}
+
+// PartitionOption changes how PartitionTables treats every case.
+type PartitionOption func(*PartitionCase)
+
+// PartitionIDKey sets how a row's id (SeedID or CopyID plus its index) shows in the table's RowKey column, for a
+// source whose key column is not an integer. Kafka, for one, keys a row by its message key, a string: the column then
+// holds the string key(id) returns, and the expected rows are keyed by it.
+func PartitionIDKey(key func(id int64) any) PartitionOption {
+	return func(c *PartitionCase) { c.idKey = key }
+}
+
+// PartitionSeedOnly is for a source that can only add rows (Kafka: a message cannot be updated or deleted): the
+// seeded rows are written once, in the full load, and keep their partition columns through every later step. The
+// table runs SeedAddOp and none of the other seed operations, and has no copies.
+func PartitionSeedOnly() PartitionOption {
+	return func(c *PartitionCase) { c.seedOnly = true }
+}
+
+// PartitionNoDelete is for a source that cannot delete a row (an object store, for the incremental flows): the table
+// does not run SeedDeleteOp.
+func PartitionNoDelete() PartitionOption {
+	return func(c *PartitionCase) { c.noDelete = true }
+}
+
+// PartitionKeyColumn names the column the rows are told apart by, which is also the column the expected rows are keyed
+// by. A case may then partition on it without a row that sets it: each seeded row already has a value of its own there.
+func PartitionKeyColumn(column string) PartitionOption {
+	return func(c *PartitionCase) { c.keyColumn = column }
+}
+
+// PartitionTables builds one table per case. Every table is a clone of the first table (same schema, same rows, same
+// default operations) and inherits its expected rows and schemas, so only its partition regex differs; a case with
+// Rows also seeds them (see PartitionCase). A table's Settings replace the partition regex, filter and excluded column
+// together, so base carries the filter and excluded column of the first table; its PartitionRegex is ignored.
+func PartitionTables(base TableSettings, cases []PartitionCase, options ...PartitionOption) map[string]*TableSpec {
 	tables := make(map[string]*TableSpec, len(cases))
 	for _, partitionCase := range cases {
+		for _, option := range options {
+			option(&partitionCase)
+		}
 		if _, exists := tables[partitionCase.Key]; exists {
 			panic(fmt.Sprintf("integration.PartitionTables: two cases share the key %q", partitionCase.Key))
 		}
 		settings := base
 		settings.PartitionRegex = partitionCase.Regex
-		tables[partitionCase.Key] = &TableSpec{Settings: &settings}
+		spec := &TableSpec{Settings: &settings}
+		if len(partitionCase.Rows) > 0 {
+			set := map[string]bool{}
+			for _, row := range partitionCase.Rows {
+				for column := range row {
+					set[column] = true
+				}
+			}
+			for _, column := range partitionCase.Columns() {
+				if !set[column] && column != partitionCase.keyColumn {
+					panic(fmt.Sprintf("integration.PartitionTables: case %q partitions on %s, which no row sets", partitionCase.Key, column))
+				}
+			}
+			spec.partition = &partitionCase
+			spec.Operations = map[string][]string{"add": {SeedAddOp}}
+			if !partitionCase.seedOnly {
+				spec.Operations["insert"] = []string{"insert", SeedInsertOp}
+				spec.Operations["update"] = []string{"update", SeedUpdateOp}
+				if !partitionCase.noDelete {
+					spec.Operations["delete"] = []string{"delete", SeedDeleteOp}
+				}
+			}
+		}
+		tables[partitionCase.Key] = spec
 	}
 	return tables
 }
@@ -56,6 +227,19 @@ func (th *TestHandler) TestPartitionTablesSync(t *testing.T, tables map[string]*
 		}
 	}
 	maps.Copy(th.Tables, tables)
+	first := th.Tables[th.Driver]
+	for _, spec := range tables {
+		if spec.partition == nil {
+			continue
+		}
+		base, updated := first.ExpectedData[DefaultRowKey], first.ExpectedUpdatedData[DefaultRowKey]
+		require.NotNil(t, base, "the first table needs one expected row (Row(...)) for the seeded rows to build on")
+		require.NotEmpty(t, first.RowKey, "the first table needs a RowKey, the unique column the seeded rows' ids are written to")
+		cdcUpdated := testutils.Ternary(first.ExpectedCDCUpdatedData != nil, first.ExpectedCDCUpdatedData[DefaultRowKey], updated).(map[string]any)
+		spec.ExpectedData = spec.partition.seededData(base)
+		spec.ExpectedUpdatedData = spec.partition.movedData(updated, base)
+		spec.ExpectedCDCUpdatedData = spec.partition.movedData(cdcUpdated, base)
+	}
 	th.TestCommonSync(t)
 
 	if testutils.KeepTestData() {

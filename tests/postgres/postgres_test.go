@@ -238,3 +238,12 @@ func TestPostgresCompatibility(t *testing.T) {
 	}
 	testHandler.RunBackwardCompatibility(t)
 }
+
+// TestPostgresPartitionSync runs the common sync over the first table and every partition table. The filter and
+// excluded column are the first table's.
+func TestPostgresPartitionSync(t *testing.T) {
+	t.Parallel()
+	cfg := postgresSyncConfig(t)
+	cfg.Tables[cfg.Driver].RowKey = postgresRowKey
+	cfg.TestPartitionTablesSync(t, integration.PartitionTables(PostgresSettingsTable2, postgresPartitionTables))
+}
