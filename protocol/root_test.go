@@ -433,6 +433,9 @@ func TestApplyBackfillChunkSize(t *testing.T) {
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), "--backfill-chunk-size-mb must be >= 0")
+				got := errs.From(errs.Classify(err))
+				assert.Equal(t, errs.ConfigInvalid, got.Category)
+				assert.Equal(t, codeBackfillChunkSizeInvalid, got.Code)
 			} else {
 				require.NoError(t, err)
 			}
