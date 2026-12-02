@@ -13,7 +13,8 @@ import (
 )
 
 const (
-	icebergDestinationFile = "iceberg_s3_destination.json"
+	icebergDestinationFile      = "iceberg_s3_destination.json"
+	icebergArrowDestinationFile = "iceberg_s3_destination_arrow.json"
 
 	// maxThreads is the source's max_threads every memory limit is measured with.
 	maxThreads = 2
@@ -29,6 +30,7 @@ const (
 type TestHandler struct {
 	*testutils.TestConfig
 	SyncMode               string
+	UseArrowWriter         bool
 	BackfillMemoryLimitMiB int
 	ChangesMemoryLimitMiB  int
 }
@@ -76,7 +78,8 @@ func (th *TestHandler) runCappedSync(ctx context.Context, t *testing.T, useState
 	// --memory and --memory-swap are used to cap the container's memory usage.
 	flags := []string{"--add-host", "host.docker.internal:host-gateway", "--name", name, "--rm=false", "-d",
 		"--memory", limit, "--memory-swap", limit}
-	syncArgs := testutils.SyncArgs(th.TestConfig, useState, icebergDestinationFile)
+	destination := testutils.Ternary(th.UseArrowWriter, icebergArrowDestinationFile, icebergDestinationFile).(string)
+	syncArgs := testutils.SyncArgs(th.TestConfig, useState, destination)
 	// --rm=false keeps the stopped container for the reads below; removing it frees the name for the next sync.
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", name).Run() })
 	out, err := exec.CommandContext(ctx, "docker", testutils.DockerRunArgs(th.TestConfig, flags, syncArgs)...).CombinedOutput()

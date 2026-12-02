@@ -210,11 +210,15 @@ func TestPostgresPerformance(t *testing.T) {
 // One case per run: memory-tests.yml gives each a runner of its own, since a sync beside another measures
 // the contention.
 func TestPostgresMemory(t *testing.T) {
-	// One entry per case of the memory-tests.yml matrix.
+	// One entry per writer and case of the memory-tests.yml matrix, keyed <writer>_<case>.
 	testCases := map[string]memory.TestHandler{
-		"full_refresh": {SyncMode: "full_refresh", BackfillMemoryLimitMiB: 1525},
-		"cdc":          {SyncMode: "cdc", BackfillMemoryLimitMiB: 1525, ChangesMemoryLimitMiB: 1720},
-		"incremental":  {SyncMode: "incremental", BackfillMemoryLimitMiB: 1525, ChangesMemoryLimitMiB: 1670},
+		"legacy_full_refresh": {SyncMode: "full_refresh", BackfillMemoryLimitMiB: 1525},
+		"legacy_cdc":          {SyncMode: "cdc", BackfillMemoryLimitMiB: 1525, ChangesMemoryLimitMiB: 1720},
+		"legacy_incremental":  {SyncMode: "incremental", BackfillMemoryLimitMiB: 1525, ChangesMemoryLimitMiB: 1670},
+
+		"arrow_full_refresh": {SyncMode: "full_refresh", UseArrowWriter: true, BackfillMemoryLimitMiB: 9795},
+		"arrow_cdc":          {SyncMode: "cdc", UseArrowWriter: true, BackfillMemoryLimitMiB: 9795, ChangesMemoryLimitMiB: 3980},
+		"arrow_incremental":  {SyncMode: "incremental", UseArrowWriter: true, BackfillMemoryLimitMiB: 9795, ChangesMemoryLimitMiB: 3980},
 	}
 	name := os.Getenv(memoryCaseEnvVar)
 	memoryTest, ok := testCases[name]
