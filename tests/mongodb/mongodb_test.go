@@ -117,3 +117,12 @@ func TestMongodbCompatibility(t *testing.T) {
 	}
 	testHandler.RunBackwardCompatibility(t)
 }
+
+// TestMongodbPartitionSync runs the common sync over the first table and every partition table. The filter and
+// excluded column are the first table's.
+func TestMongodbPartitionSync(t *testing.T) {
+	t.Parallel()
+	cfg := mongodbSyncConfig(t)
+	cfg.Tables[cfg.Driver].RowKey = mongodbRowKey
+	cfg.TestPartitionTablesSync(t, integration.PartitionTables(MongoSettingsTable2, mongodbPartitionTables))
+}

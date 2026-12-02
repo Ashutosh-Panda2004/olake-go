@@ -292,3 +292,12 @@ func TestMySQLCompatibility(t *testing.T) {
 	}
 	testHandler.RunBackwardCompatibility(t)
 }
+
+// TestMySQLPartitionSync runs the common sync over the first table and every partition table. The filter and
+// excluded column are the first table's.
+func TestMySQLPartitionSync(t *testing.T) {
+	t.Parallel()
+	cfg := mysqlSyncConfig(t)
+	cfg.Tables[cfg.Driver].RowKey = mysqlRowKey
+	cfg.TestPartitionTablesSync(t, integration.PartitionTables(MySQLSettingsTable2, mysqlPartitionTables))
+}

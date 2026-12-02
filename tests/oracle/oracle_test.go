@@ -173,3 +173,12 @@ func TestOracleCompatibility(t *testing.T) {
 	}
 	testHandler.RunBackwardCompatibility(t)
 }
+
+// TestOraclePartitionSync runs the common sync over the first table and every partition table. The filter and
+// excluded column are the first table's.
+func TestOraclePartitionSync(t *testing.T) {
+	t.Parallel()
+	cfg := oracleSyncConfig(t)
+	cfg.Tables[cfg.Driver].RowKey = oracleRowKey
+	cfg.TestPartitionTablesSync(t, integration.PartitionTables(OracleSettingsTable2, oraclePartitionTables))
+}

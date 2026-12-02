@@ -175,3 +175,18 @@ func TestS3Compatibility(t *testing.T) {
 		})
 	}
 }
+
+// TestS3PartitionSync runs the common sync over the first stream and every partition stream, once per variant. The
+// filter and excluded column are the first stream's.
+func TestS3PartitionSync(t *testing.T) {
+	t.Parallel()
+	for _, variant := range S3TestVariants {
+		t.Run(variant.Name, func(t *testing.T) {
+			t.Parallel()
+			base := integration.TableSettings{ColumnToExclude: excludedColumn, FilterConfig: variant.FilterConfig}
+			cfg := s3SyncConfig(t, variant)
+			cfg.Tables[cfg.Driver].RowKey = s3RowKeyColumn
+			cfg.TestPartitionTablesSync(t, integration.PartitionTables(base, s3PartitionCases(variant), s3PartitionOptions(variant)...))
+		})
+	}
+}

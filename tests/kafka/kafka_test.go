@@ -350,3 +350,21 @@ func TestKafkaUpsert(t *testing.T) {
 		})
 	}
 }
+
+// TestKafkaPartitionSync runs the common sync over the first topic and every partition topic, once per message
+// format. The filter and excluded column are the first topic's.
+func TestKafkaPartitionSync(t *testing.T) {
+	t.Parallel()
+	t.Run("JSON-Format", func(t *testing.T) {
+		t.Parallel()
+		cfg := kafkaJSONBaseConfig(t)
+		cfg.Tables[cfg.Driver].RowKey = kafkaRowKeyColumn
+		cfg.TestPartitionTablesSync(t, integration.PartitionTables(KafkaJSONSettingsTable2, kafkaJSONPartitionCases, integration.PartitionIDKey(kafkaRowKey), integration.PartitionSeedOnly()))
+	})
+	t.Run("AVRO-Format", func(t *testing.T) {
+		t.Parallel()
+		cfg := kafkaAvroBaseConfig(t)
+		cfg.Tables[cfg.Driver].RowKey = kafkaRowKeyColumn
+		cfg.TestPartitionTablesSync(t, integration.PartitionTables(KafkaAvroSettingsTable2, kafkaAvroPartitionCases, integration.PartitionIDKey(kafkaRowKey), integration.PartitionSeedOnly()))
+	})
+}

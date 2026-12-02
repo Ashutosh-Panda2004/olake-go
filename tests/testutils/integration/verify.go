@@ -108,6 +108,13 @@ func VerifyIcebergSync(t *testing.T, tableName, icebergDB string, datatypeSchema
 			require.NotEmpty(t, deletedID, "Delete verification failed: _olake_id should not be empty")
 		}
 		t.Logf("Delete verification passed: found %d row(s) for _op_type = 'd'", len(selectRows))
+		// the rows left in the table still sit in the partitions of their values
+		if partitionRegex != "" {
+			_, describeRows := testutils.DescribeSchema(ctx, t, spark, fullTableName)
+			if fields := extractPartitionFieldsFromRows(describeRows); len(fields) > 0 {
+				verifyIcebergPartitionValues(ctx, t, spark, fullTableName, fields)
+			}
+		}
 		return
 	}
 	require.NotEmpty(t, selectRows, "No rows returned for _op_type = '%s'", opSymbol)

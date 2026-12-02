@@ -2,6 +2,8 @@ package integration
 
 import (
 	"fmt"
+	"math"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -59,6 +61,38 @@ type RowExpectation struct {
 	Expected  ExpectedRows
 }
 
+// sameKey reports whether a destination row's key value is the expected key. Integers compare by value whatever their
+// width or sign, because the destination returns an INT column as int32 and a BIGINT one as int64, while a suite
+// writes its keys in whichever type is handy. A whole-number double counts too.
+func sameKey(key, value any) bool {
+	value = sparkValueOf(key, value)
+	if assert.ObjectsAreEqual(key, value) {
+		return true
+	}
+	keyInt, keyOK := asInt64(key)
+	valueInt, valueOK := asInt64(value)
+	return keyOK && valueOK && keyInt == valueInt
+}
+
+func asInt64(value any) (int64, bool) {
+	reflected := reflect.ValueOf(value)
+	switch reflected.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return reflected.Int(), true
+	case reflect.Float32, reflect.Float64:
+		// a whole-number column the destination returns as a double, such as Oracle's NUMBER
+		if f := reflected.Float(); f == math.Trunc(f) && math.Abs(f) < 1<<53 {
+			return int64(f), true
+		}
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		if reflected.Uint() > math.MaxInt64 {
+			return 0, false
+		}
+		return int64(reflected.Uint()), true
+	}
+	return 0, false
+}
+
 // expectedFor returns the row the destination row actual is checked against: the row of its key value, else the
 // default row. A destination row with neither fails the test.
 func (e RowExpectation) expectedFor(t *testing.T, rowIdx int, actual map[string]any, destination string) map[string]any {
@@ -67,7 +101,7 @@ func (e RowExpectation) expectedFor(t *testing.T, rowIdx int, actual map[string]
 		value, ok := actual[e.KeyColumn]
 		require.Truef(t, ok, "Row %d: the %s row has no key column %q", rowIdx, destination, e.KeyColumn)
 		for key, row := range e.Expected {
-			if key != DefaultRowKey && assert.ObjectsAreEqual(key, sparkValueOf(key, value)) {
+			if key != DefaultRowKey && sameKey(key, value) {
 				return row
 			}
 		}

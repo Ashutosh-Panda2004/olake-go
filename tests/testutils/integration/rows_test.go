@@ -103,3 +103,25 @@ func TestTableSpecInheritsRowKey(t *testing.T) {
 		t.Fatalf("inheritance replaced the table's own rows or key: %+v", custom)
 	}
 }
+
+func TestSameKeyComparesIntegersByValue(t *testing.T) {
+	cases := []struct {
+		key, value any
+		want       bool
+	}{
+		{int64(100), int32(100), true},
+		{int64(100), int64(100), true},
+		{int64(100), uint32(100), true},
+		{int64(100), int32(101), false},
+		{"a", "a", true},
+		{"a", int32(97), false},
+		{int64(1), "1", false},
+		{int64(100), float64(100), true},
+		{int64(100), float64(100.5), false},
+	}
+	for _, c := range cases {
+		if got := sameKey(c.key, c.value); got != c.want {
+			t.Errorf("sameKey(%#v, %#v) = %v, want %v", c.key, c.value, got, c.want)
+		}
+	}
+}

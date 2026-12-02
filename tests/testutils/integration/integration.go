@@ -67,6 +67,8 @@ type TableSpec struct {
 	// Settings is this table's partition regex, filter and excluded column. Nil inherits the
 	// TestConfig's; non-nil replaces all three, so an empty field means "none" for this table.
 	Settings *TableSettings
+	// partition is the partition case a table built by PartitionTables with Rows seeds.
+	partition *PartitionCase
 }
 
 // TableSettings are the per-table stream settings: what the catalog selects the table with and what
@@ -287,7 +289,8 @@ func (th *TestHandler) RenderCatalog(prefix string) (testutils.CatalogFiles, err
 	})
 }
 
-// resetTable drops, creates and seeds every table, then resets the catalog so the scenario starts fresh
+// resetTable drops, creates and seeds every table, then resets the catalog and drops the tables' Iceberg tables so the
+// scenario starts fresh
 func (th *TestHandler) resetTable(ctx context.Context, t *testing.T) {
 	for _, spec := range th.tables() {
 		th.TestConfig.ExecuteQuery(ctx, t, th.TestConfig, spec.Key, "drop")
@@ -295,6 +298,9 @@ func (th *TestHandler) resetTable(ctx context.Context, t *testing.T) {
 		th.runSourceOperation(ctx, t, spec, testutils.Ternary(len(th.DedupKeys) > 0, testutils.Ternary(th.UpsertAddOp != "", th.UpsertAddOp, "upsert_add"), "add").(string))
 	}
 	th.resetCatalog(t)
+	// a run that failed part way never reached its closing drop, and the next run would append to that table: with
+	// the old partition spec, and the old data files in the new table's scans
+	th.dropIcebergTables(t)
 }
 
 // resetCatalog renders the catalog from its templates with the suite's settings and empties the table

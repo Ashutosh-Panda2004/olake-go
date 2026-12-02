@@ -175,3 +175,12 @@ func TestDB2Compatibility(t *testing.T) {
 	}
 	testHandler.RunBackwardCompatibility(t)
 }
+
+// TestDB2PartitionSync runs the common sync over the first table and every partition table. The filter and
+// excluded column are the first table's.
+func TestDB2PartitionSync(t *testing.T) {
+	t.Parallel()
+	cfg := db2SyncConfig(t)
+	cfg.Tables[cfg.Driver].RowKey = db2RowKey
+	cfg.TestPartitionTablesSync(t, integration.PartitionTables(DB2SettingsTable2, db2PartitionTables))
+}
