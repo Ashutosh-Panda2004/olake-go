@@ -29,13 +29,17 @@ type ReaderConfig struct {
 }
 
 // GroupMembership controls how readers join the consumer group. The zero value keeps the default behavior.
+// mo: only MO's pod mode sets it: the master joins one static member per pod, and each pod rejoins its member.
 type GroupMembership struct {
-	InstanceID       func(readerIndex int) string // static instance id per reader; nil uses group_<ULID>
-	SessionTimeout   time.Duration                // 0 uses the franz-go default (45s)
-	KeepMembers      bool                         // skip removing existing group members before joining
-	ReleaseAfterJoin bool                         // close readers after assignment; static seats stay until the session timeout
-	// ExpectedAssignment, when set, fails CreateReaders if a reader's assigned partitions differ from the returned ones
-	ExpectedAssignment func(readerIndex int) []types.PartitionKey
+	// mo: static instance id per reader; nil uses group_<ULID>
+	InstanceID func(readerIndex int) string
+	// mo: 0 uses the franz-go default (45s); the broker's group.max.session.timeout.ms must allow it
+	SessionTimeout time.Duration
+	// mo: skip removing existing group members before joining; requires InstanceID, so readers rejoin those members
+	KeepMembers bool
+	// mo: close readers after assignment; static members stay until the session timeout. This process must not
+	// read after the join: its readers are nil, and another process rejoins each static member
+	ReleaseAfterJoin bool
 }
 
 type kafkaReader struct {

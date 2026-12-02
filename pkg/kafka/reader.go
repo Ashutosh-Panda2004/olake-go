@@ -1,11 +1,8 @@
 package kafka
 
 import (
-	"cmp"
 	"context"
 	"fmt"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/datazip-inc/olake/constants"
@@ -29,6 +26,11 @@ func NewReaderManager(config ReaderConfig) *ReaderManager {
 
 // CreateReaders creates Kafka readers based on the provided streams and configuration
 func (r *ReaderManager) CreateReaders(ctx context.Context, streams []types.StreamInterface) error {
+	// mo: kept members must be rejoined under their own ids, a random id would join as a new member and rebalance the group
+	if r.config.Membership.KeepMembers && r.config.Membership.InstanceID == nil {
+		return fmt.Errorf("group membership: KeepMembers requires InstanceID, readers must rejoin the existing static members")
+	}
+
 	r.partitionMeta = make(map[string]types.PartitionMetaData)
 	for _, stream := range streams {
 		// populate topics from streams
@@ -80,14 +82,11 @@ func (r *ReaderManager) CreateReaders(ctx context.Context, streams []types.Strea
 		return err
 	}
 
-	if err := r.checkExpectedAssignment(ctx); err != nil {
-		return err
-	}
-
+	// mo: MO's master joins the static members for its pods and does not read itself
 	if r.config.Membership.ReleaseAfterJoin {
-		// static members send no LeaveGroup on close, so each seat keeps its assignment until the session timeout
+		// static members send no LeaveGroup on close, so each static member keeps its assignment until the session timeout
 		r.ReleaseReaders()
-		logger.Infof("released %d readers, seats kept in consumer group %s", len(r.readers), r.config.ConsumerGroupID)
+		logger.Infof("released %d readers, static members kept in consumer group %s", len(r.readers), r.config.ConsumerGroupID)
 	}
 	return nil
 }
@@ -109,43 +108,9 @@ func (r *ReaderManager) readerInstanceID(readerIndex int, seen map[string]struct
 	return readerID, nil
 }
 
-// checkExpectedAssignment fails when a reader's assigned partitions differ from Membership.ExpectedAssignment.
-func (r *ReaderManager) checkExpectedAssignment(ctx context.Context) error {
-	if r.config.Membership.ExpectedAssignment == nil {
-		return nil
-	}
-
-	seats, err := r.SeatAssignments(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to verify expected assignment: %w", err)
-	}
-
-	for readerIndex, kafkaReader := range r.readers {
-		expected := r.config.Membership.ExpectedAssignment(readerIndex)
-		if !samePartitions(expected, seats[kafkaReader.id]) {
-			return fmt.Errorf("reader %s assignment changed after the seats were planned: expected %v, got %v", kafkaReader.id, expected, seats[kafkaReader.id])
-		}
-	}
-	return nil
-}
-
-// samePartitions reports whether both lists hold the same partitions, in any order.
-func samePartitions(a, b []types.PartitionKey) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	sorted := func(keys []types.PartitionKey) []types.PartitionKey {
-		keys = slices.Clone(keys)
-		slices.SortFunc(keys, func(x, y types.PartitionKey) int {
-			return cmp.Or(strings.Compare(x.Topic, y.Topic), cmp.Compare(x.Partition, y.Partition))
-		})
-		return keys
-	}
-	return slices.Equal(sorted(a), sorted(b))
-}
-
-// SeatAssignments returns the assigned partitions of every static member in the consumer group, keyed by instance id.
-func (r *ReaderManager) SeatAssignments(ctx context.Context) (map[string][]types.PartitionKey, error) {
+// StaticMemberAssignments returns the assigned partitions of every static member in the consumer group, keyed by instance id.
+// mo: MO's master saves them for its pods; getReaderAssignedPartitions uses it too.
+func (r *ReaderManager) StaticMemberAssignments(ctx context.Context) (map[string][]types.PartitionKey, error) {
 	describeGroupResp, describeGroupRespErr := r.config.AdminClient.DescribeGroups(ctx, r.config.ConsumerGroupID)
 	if describeGroupRespErr != nil {
 		return nil, fmt.Errorf("DescribeGroups failed: %w", describeGroupRespErr)
@@ -155,7 +120,7 @@ func (r *ReaderManager) SeatAssignments(ctx context.Context) (map[string][]types
 		return nil, fmt.Errorf("describe group %s response error: %w", r.config.ConsumerGroupID, describeGroupResp.Error())
 	}
 
-	seats := make(map[string][]types.PartitionKey)
+	assignments := make(map[string][]types.PartitionKey)
 	for _, member := range describeGroupResp[r.config.ConsumerGroupID].Members {
 		if member.InstanceID == nil {
 			continue
@@ -168,11 +133,11 @@ func (r *ReaderManager) SeatAssignments(ctx context.Context) (map[string][]types
 
 		for _, topic := range assignment.Topics {
 			for _, partition := range topic.Partitions {
-				seats[*member.InstanceID] = append(seats[*member.InstanceID], types.PartitionKey{Topic: topic.Topic, Partition: partition})
+				assignments[*member.InstanceID] = append(assignments[*member.InstanceID], types.PartitionKey{Topic: topic.Topic, Partition: partition})
 			}
 		}
 	}
-	return seats, nil
+	return assignments, nil
 }
 
 // ReleaseReaders closes reader clients without leaving the group; reader ids and count are kept.
@@ -493,6 +458,10 @@ func (r *ReaderManager) waitForPartitionAssignment(ctx context.Context) error {
 	for {
 		select {
 		case <-joinCtx.Done():
+			// mo: a broker whose group.max.session.timeout.ms is below the session timeout refuses the join
+			if r.config.Membership.SessionTimeout > 0 {
+				return fmt.Errorf("consumer group did not stabilise within 2m (session timeout %s, check the broker's group.max.session.timeout.ms): %w", r.config.Membership.SessionTimeout, joinCtx.Err())
+			}
 			return joinCtx.Err()
 		case <-time.After(500 * time.Millisecond):
 			var (

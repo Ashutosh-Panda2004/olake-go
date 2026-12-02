@@ -48,12 +48,8 @@ type Kafka struct {
 	schemaRegistryClient *kafkapkg.SchemaRegistryClient
 	adminClient          *kadm.Client
 	topicPattern         *regexp2.Regexp
-	membership           kafkapkg.GroupMembership // how readers join the consumer group; zero value keeps the default
-}
-
-// SetGroupMembership sets how readers join the consumer group. Call it before PreCDC.
-func (k *Kafka) SetGroupMembership(membership kafkapkg.GroupMembership) {
-	k.membership = membership
+	// mo: how readers join the consumer group; set only by MO's pod mode, the zero value keeps the default
+	membership kafkapkg.GroupMembership
 }
 
 func (k *Kafka) GetConfigRef() abstract.Config {
@@ -147,11 +143,11 @@ func (k *Kafka) Setup(ctx context.Context) error {
 }
 
 func (k *Kafka) Close() error {
-	if k.readerManager != nil && k.membership.KeepMembers {
-		// keep every member's seat; only close this process's readers
-		k.readerManager.ReleaseReaders()
-	} else if k.readerManager != nil {
-		if err := k.readerManager.RemoveExistingConsumers(context.Background(), k.client); err != nil {
+	if k.readerManager != nil {
+		if k.membership.KeepMembers {
+			// mo: keep every static member in the group; only close this process's readers
+			k.readerManager.ReleaseReaders()
+		} else if err := k.readerManager.RemoveExistingConsumers(context.Background(), k.client); err != nil {
 			logger.Warnf("failed to remove existing consumers during close: %s", err)
 		}
 	}
@@ -422,20 +418,11 @@ func (k *Kafka) getReaderAssignedPartitions(ctx context.Context, readerIndex int
 		return nil, fmt.Errorf("readerID not found for reader index %d", readerIndex)
 	}
 
-	seats, err := k.readerManager.SeatAssignments(ctx)
+	assignments, err := k.readerManager.StaticMemberAssignments(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return seats[readerID], nil
-}
-
-// SeatAssignments returns the assigned partitions of every static member in the consumer group, keyed by instance id.
-// Call it after PreCDC.
-func (k *Kafka) SeatAssignments(ctx context.Context) (map[string][]types.PartitionKey, error) {
-	if k.readerManager == nil {
-		return nil, fmt.Errorf("reader manager not initialized, PreCDC must run first")
-	}
-	return k.readerManager.SeatAssignments(ctx)
+	return assignments[readerID], nil
 }
 
 // isConfluentWireFormat checks if data starts with Confluent wire format magic byte
