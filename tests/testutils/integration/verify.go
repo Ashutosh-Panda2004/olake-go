@@ -452,10 +452,19 @@ func sparkTypeOf(expected string) string {
 	return expected
 }
 
-// sparkValueOf is a destination value in the form its expectation states it. A Decimal expectation is exact
-// text at the column's scale; Spark returns a decimal as its unscaled integer.
 // bothNaN reports whether expected and actual are both NaN floats; require.Equal never matches NaN with NaN.
 func bothNaN(expected, actual any) bool {
+	e, ok := expected.(float64)
+	if !ok || !math.IsNaN(e) {
+		return false
+	}
+	a, ok := actual.(float64)
+	return ok && math.IsNaN(a)
+}
+
+// sparkValueOf is a destination value in the form its expectation states it. A Decimal expectation is exact
+// text at the column's scale; Spark returns a decimal as its unscaled integer.
+func sparkValueOf(expected, actual any) any {
 	e, ok := expected.(float64)
 	if !ok || !math.IsNaN(e) {
 		return false
