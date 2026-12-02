@@ -63,9 +63,13 @@ func (c PartitionCase) key(id int64) any {
 
 // The ids of the seeded rows and of their copies, and the operations a driver runs for them.
 const (
-	SeedID                                              int64 = 100
-	CopyID                                              int64 = 200
-	SeedAddOp, SeedInsertOp, SeedUpdateOp, SeedDeleteOp       = "add_seed", "insert_seed", "update_seed", "delete_seed"
+	SeedID int64 = 100
+	CopyID int64 = 200
+
+	SeedAddOp    = "add_seed"
+	SeedInsertOp = "insert_seed"
+	SeedUpdateOp = "update_seed"
+	SeedDeleteOp = "delete_seed"
 )
 
 // SeedRows are the case's Rows with a twin of the first at the end.

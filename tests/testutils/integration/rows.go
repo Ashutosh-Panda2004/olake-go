@@ -88,6 +88,7 @@ func asInt64(value any) (int64, bool) {
 		if reflected.Uint() > math.MaxInt64 {
 			return 0, false
 		}
+		//nolint:gosec // G115: checked against MaxInt64 above
 		return int64(reflected.Uint()), true
 	}
 	return 0, false

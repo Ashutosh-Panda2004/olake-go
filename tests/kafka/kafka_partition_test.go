@@ -196,6 +196,12 @@ var kafkaAvroPartitionCases = seeded(kafkaAvroSeed, []integration.PartitionCase{
 	},
 })
 
+// seedPartition is the Kafka partition of the i-th seeded message: they go round the topic's partitions.
+func seedPartition(i int) int32 {
+	//nolint:gosec // G115: the remainder is below partitionCount, a handful
+	return int32(i % partitionCount)
+}
+
 // kafkaPartitionCaseOf finds the partition case of a topic by its table key.
 func kafkaPartitionCaseOf(t *testing.T, cases []integration.PartitionCase, key string) integration.PartitionCase {
 	t.Helper()
@@ -217,7 +223,7 @@ func seedJSONMessages(ctx context.Context, t *testing.T, client *kgo.Client, top
 		writeMessagesWithRetry(ctx, t, client, &kgo.Record{
 			Key:       []byte(kafkaKeyOf(integration.SeedID + int64(i))),
 			Value:     jsonSeedMessage(t, base, row),
-			Partition: int32(i % partitionCount),
+			Partition: seedPartition(i),
 		})
 	}
 	t.Logf("Added %d seeded messages to topic '%s', one per row of the partition case", len(rows), topic)
@@ -256,7 +262,7 @@ func seedAvroMessages(ctx context.Context, t *testing.T, client *kgo.Client, top
 		writeMessagesWithRetry(ctx, t, client, &kgo.Record{
 			Key:       []byte(kafkaKeyOf(integration.SeedID + int64(i))),
 			Value:     avroWireMessage(t, codec, schemaID, value, topic),
-			Partition: int32(i % partitionCount),
+			Partition: seedPartition(i),
 		})
 	}
 	t.Logf("Added %d seeded messages to topic '%s', one per row of the partition case", len(rows), topic)
