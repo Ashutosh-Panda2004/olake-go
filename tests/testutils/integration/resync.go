@@ -26,6 +26,7 @@ func (th *TestHandler) runResyncScenario(t *testing.T, scenario func(ctx context
 		t.Run(writer.name, func(t *testing.T) {
 			require.NoError(t, th.IcebergWriter(ctx, t, th.TableName(th.Driver), writer.useArrow, func(ctx context.Context, t *testing.T, testTable string) error {
 				th.resetTable(ctx, t)
+				th.useSuiteCursor(t)
 				defer th.dropIcebergTables(t)
 				scenario(ctx, t, fmt.Sprintf("%s.%s.%s", testutils.IcebergCatalog, th.TestConfig.DestinationDB, testTable))
 				return nil
@@ -34,6 +35,32 @@ func (th *TestHandler) runResyncScenario(t *testing.T, scenario func(ctx context
 	}
 	if !testutils.KeepTestData() {
 		th.ExecuteQuery(ctx, t, th.TestConfig, th.Driver, "drop")
+	}
+}
+
+// useSuiteCursor sets the suite's cursor field on every incremental stream of the catalog, the way the incremental
+// sync scenarios do. The catalog templates carry the cursor the driver discovers (the Discover tests compare against it),
+// which may be a column that does not move between syncs: a sync after the clear would then read no new row.
+func (th *TestHandler) useSuiteCursor(t *testing.T) {
+	t.Helper()
+	cursor := th.TestConfig.CursorField
+	if cursor == "" {
+		return
+	}
+	edit := func(entry map[string]interface{}) {
+		if entry["sync_mode"] == "incremental" {
+			entry["cursor_field"] = cursor
+		}
+	}
+	for _, spec := range th.tables() {
+		name := th.TestConfig.TableName(spec.Key)
+		var err error
+		if th.TestConfig.StreamsV1 {
+			err = editStream(th.TestConfig, th.TestConfig.Namespace, name, edit)
+		} else {
+			err = editSelectedStream(th.TestConfig, th.TestConfig.Namespace, name, edit)
+		}
+		require.NoError(t, err, "failed to set the cursor field of %s", name)
 	}
 }
 

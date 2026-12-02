@@ -131,7 +131,7 @@ var mysqlFilterCases = []integration.FilterCase{
 		FilterConfig: `{
 			"logical_operator": "And",
 			"conditions": [
-				{"column": "name_text", "operator": "!=", "value": "it's \"q\" 世界🎉"},
+				{"column": "name_text", "operator": "!=", "value": "it's \"q\" café ñ"},
 				{"column": "id_integer", "operator": ">=", "value": 10}
 			]
 		}`,

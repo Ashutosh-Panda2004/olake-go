@@ -63,6 +63,7 @@ func VerifyIcebergSync(t *testing.T, tableName, icebergDB string, datatypeSchema
 	retryDelay := 5 * time.Second
 	// a sync whose filter drops every row writes none, so the table may not exist: that is zero rows, not stale data
 	wantEmpty := rows.Count != nil && *rows.Count == 0
+	tableMissing := false
 
 	for attempt := 0; attempt < maxRetries; attempt++ {
 		if attempt > 0 {
@@ -73,7 +74,7 @@ func VerifyIcebergSync(t *testing.T, tableName, icebergDB string, datatypeSchema
 		selectQueryDf, queryErr = spark.Sql(ctx, selectQuery)
 		if queryErr != nil {
 			if wantEmpty && isMissingTable(queryErr) {
-				queryErr, selectRows = nil, nil
+				queryErr, selectRows, tableMissing = nil, nil, true
 				t.Logf("Table %s does not exist, which is the expected %d rows for _op_type = '%s'", fullTableName, 0, opSymbol)
 				break
 			}
@@ -122,7 +123,8 @@ func VerifyIcebergSync(t *testing.T, tableName, icebergDB string, datatypeSchema
 		}
 		t.Logf("Delete verification passed: found %d row(s) for _op_type = 'd'", len(selectRows))
 		// the rows left in the table still sit in the partitions of their values
-		if partitionRegex != "" {
+		// (a table the sync never wrote has no partitions to check)
+		if partitionRegex != "" && !tableMissing {
 			_, describeRows := testutils.DescribeSchema(ctx, t, spark, fullTableName)
 			if fields := extractPartitionFieldsFromRows(describeRows); len(fields) > 0 {
 				verifyIcebergPartitionValues(ctx, t, spark, fullTableName, fields)
