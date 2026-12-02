@@ -2,6 +2,9 @@ package postgres
 
 import (
 	"context"
+	"maps"
+	"os"
+	"slices"
 	"testing"
 
 	"github.com/datazip-inc/olake/tests/testutils"
@@ -203,8 +206,19 @@ func TestPostgresPerformance(t *testing.T) {
 	perf.TestPerformance(t)
 }
 
-// TestPostgresMemory tests the memory limit of the postgres driver, it fails in case of OOM greater than the hardcoded limit or x% less than the limit.
+// TestPostgresMemory runs the memory case OLAKE_MEMORY_TEST_CASE names on the table memory_seed creates.
+// One case per run: memory-tests.yml gives each a runner of its own, since a sync beside another measures
+// the contention.
 func TestPostgresMemory(t *testing.T) {
+	// One entry per case of the memory-tests.yml matrix.
+	testCases := map[string]memory.TestHandler{
+		"full_refresh": {SyncMode: "full_refresh", BackfillLimitMiB: 1525},
+		"cdc":          {SyncMode: "cdc", BackfillLimitMiB: 1525, ChangesLimitMiB: 1720},
+	}
+	name := os.Getenv(memoryCaseEnvVar)
+	memoryTest, ok := testCases[name]
+	require.Truef(t, ok, "%s supports only %v, got %q", memoryCaseEnvVar, slices.Sorted(maps.Keys(testCases)), name)
+
 	cfg, err := testutils.NewTestConfig(t, constants.Postgres, "public", ExecuteQuery)
 	require.NoError(t, err, "failed to build the test config")
 
@@ -212,10 +226,7 @@ func TestPostgresMemory(t *testing.T) {
 	// After the seed: a slot made before it would make the sync's slot advance decode the seed's WAL.
 	createReplicationSlot(t, cfg)
 
-	memoryTest := &memory.TestHandler{
-		TestConfig:     cfg,
-		MemoryLimitMiB: 1525,
-	}
+	memoryTest.TestConfig = cfg
 	memoryTest.TestMemory(t)
 }
 

@@ -18,10 +18,10 @@ jobs:
       packages: read
     secrets: inherit
 
-  # A sync under a hardcoded memory limit against the local stack, like the integration job, in a job of
-  # its own so the source holds only the table it seeds.
+  # One runner per case, so no other sync shares its memory and CPU: a sync beside another measures the
+  # contention. Each case seeds its table and runs every sync under a hardcoded limit, against the local stack.
   memory-tests:
-    name: Memory Test ${{ matrix.driver }}
+    name: Memory Test ${{ matrix.driver }} ${{ matrix.case }}
     needs: preflight
     if: needs.preflight.outputs.drivers != '[]'
     runs-on: ubuntu-latest
@@ -29,8 +29,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - driver: postgres
+        driver: [postgres]
+        case: [full_refresh, cdc]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -103,4 +103,5 @@ jobs:
       - name: Run memory tests
         env:
           OLAKE_PRE_BUILT_IMAGE: olakego/source-${{ matrix.driver }}:local
+          OLAKE_MEMORY_TEST_CASE: ${{ matrix.case }}
         run: make test.memory.${{ matrix.driver }}

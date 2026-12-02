@@ -23,6 +23,11 @@ const (
 
 	// memorySeedRows is about 4 GiB of table: two full 2 GiB backfill chunks, so that two threads are occupied fully.
 	memorySeedRows = 33_000_000
+	// memoryUpdateRows is how many seeded rows memory_update changes. The CDC sync's memory grows with it,
+	// so the cdc case's ChangesLimitMiB holds for this count only.
+	memoryUpdateRows = 5_000_000
+	// memoryCaseEnvVar names the one memory case a run executes; the memory-tests.yml matrix sets it per runner.
+	memoryCaseEnvVar = "OLAKE_MEMORY_TEST_CASE"
 )
 
 // performanceCDCStreams is the CDC stream set the performance suite drives, shared between the
@@ -339,6 +344,9 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 			INSERT INTO %[1]s (col_int, col_bigint, col_text, col_ts, col_numeric, col_bool, col_uuid)
 			SELECT g, g * 7, md5(g::text), now() - g * interval '1 second', g / 3.0, g %% 2 = 0, gen_random_uuid()
 			FROM generate_series(1, %[2]d) AS g`, integrationTestTable, memorySeedRows)
+
+	case "memory_update":
+		query = fmt.Sprintf("UPDATE %s SET col_int = col_int + 1 WHERE id <= %d", integrationTestTable, memoryUpdateRows)
 
 	case "create-slot":
 		_, _ = db.ExecContext(ctx, fmt.Sprintf(`SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name = '%s' AND NOT active`, replicationSlot))

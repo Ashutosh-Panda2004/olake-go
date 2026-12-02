@@ -18,9 +18,9 @@ const (
 	// maxThreads is the source's max_threads every memory limit is measured with.
 	maxThreads = 2
 
-	// LimitBuffer is the headroom percent buffer considering the new peak value.
+	// LimitBuffer is the headroom over the peak in the limit suggested when the MinPeakShare check fails.
 	LimitBuffer = 0.10
-	// If the peak is than this percent of current threshold then test fails, and threshold value needs to be updated.
+	// MinPeakShare is the share of its limit a sync's peak must exceed: at or under it the limit is too loose.
 	MinPeakShare = 0.80
 )
 
@@ -28,12 +28,12 @@ const (
 // container capped at MemoryLimitMiB.
 type TestHandler struct {
 	*testutils.TestConfig
-	MemoryLimitMiB int
+	SyncMode         string
+	BackfillLimitMiB int
+	ChangesLimitMiB  int
 }
 
-// TestMemory syncs the seeded tables once with no state under the cap and fails if the kernel OOM-killed any
-// process in the container, olake or its Java writer, if the sync ran past SyncTimeout, if it failed,
-// or if its peak working set stayed at or under MinPeakShare of the limit.
+// TestMemory runs all the backfill at backfill limit, and the sync with state with changes limit.
 func (th *TestHandler) TestMemory(t *testing.T) {
 	ctx := t.Context()
 
@@ -47,19 +47,34 @@ func (th *TestHandler) TestMemory(t *testing.T) {
 	if err != nil || code != 0 {
 		t.Fatal(testutils.RenderOlakeFailure(code, err, out))
 	}
+	err = th.Catalog().Edit(func(doc map[string]any) error {
+		testutils.SelectedStreamEntry(doc, th.Namespace, th.GetTableName())["sync_mode"] = th.SyncMode
+		return nil
+	})
+	require.NoErrorf(t, err, "failed to set sync_mode %s", th.SyncMode)
 
-	th.runCappedSync(ctx, t)
+	if !t.Run("Backfill", func(t *testing.T) { th.runCappedSync(ctx, t, false, th.BackfillLimitMiB) }) {
+		return
+	}
+	if th.SyncMode == "full_refresh" {
+		return
+	}
+
+	th.ExecuteQuery(ctx, t, th.TestConfig, "memory_update")
+	t.Run("Changes", func(t *testing.T) { th.runCappedSync(ctx, t, true, th.ChangesLimitMiB) })
 }
 
-// runCappedSync runs the sync within the providede limit in test case, so that a OOM kill can be detected.
-func (th *TestHandler) runCappedSync(ctx context.Context, t *testing.T) {
+// runCappedSync runs one sync with --memory and --memory-swap both at limitMiB, so going over it is an OOM kill.
+func (th *TestHandler) runCappedSync(ctx context.Context, t *testing.T, useState bool, limitMiB int) {
 	name := th.UniqueID()
 
-	limit := fmt.Sprintf("%dm", th.MemoryLimitMiB)
+	limit := fmt.Sprintf("%dm", limitMiB)
 	// --memory and --memory-swap are used to cap the container's memory usage.
 	flags := []string{"--add-host", "host.docker.internal:host-gateway", "--name", name, "--rm=false", "-d",
 		"--memory", limit, "--memory-swap", limit}
-	syncArgs := testutils.SyncArgs(th.TestConfig, false, icebergDestinationFile)
+	syncArgs := testutils.SyncArgs(th.TestConfig, useState, icebergDestinationFile)
+	// --rm=false keeps the stopped container for the reads below; removing it frees the name for the next sync.
+	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", name).Run() })
 	out, err := exec.CommandContext(ctx, "docker", testutils.DockerRunArgs(th.TestConfig, flags, syncArgs)...).CombinedOutput()
 	require.NoErrorf(t, err, "failed to start the sync container %s: %s", name, out)
 
@@ -79,21 +94,21 @@ func (th *TestHandler) runCappedSync(ctx context.Context, t *testing.T) {
 	}
 
 	// Logged on every outcome: the peaks of many runs are what the limit and its margins are set from.
-	t.Logf("sync of driver %s peaked at %d MiB, %.1f%% of its %d MiB limit (oom killed: %t)",
-		th.Driver, peakMiB, 100*float64(peakMiB)/float64(th.MemoryLimitMiB), th.MemoryLimitMiB, oomKilled)
+	t.Logf("sync %s peaked at %d MiB, %.1f%% of its %d MiB limit (oom killed: %t)",
+		t.Name(), peakMiB, 100*float64(peakMiB)/float64(limitMiB), limitMiB, oomKilled)
 
 	logs, err := exec.Command("docker", "logs", name).CombinedOutput()
 	require.NoErrorf(t, err, "failed to read the logs of the sync container %s", name)
 	require.Falsef(t, oomKilled, "sync of driver %s went over its memory limit of %d MiB: a process in the container was OOM-killed\n%s",
-		th.Driver, th.MemoryLimitMiB, logs)
+		th.Driver, limitMiB, logs)
 	require.Falsef(t, running, "sync of driver %s did not finish within %s\n%s", th.Driver, testutils.SyncTimeout, logs)
 	if exitCode != 0 {
 		t.Fatal(testutils.RenderOlakeFailure(exitCode, nil, logs))
 	}
 
-	require.Greaterf(t, float64(peakMiB), MinPeakShare*float64(th.MemoryLimitMiB),
+	require.Greaterf(t, float64(peakMiB), MinPeakShare*float64(limitMiB),
 		"sync of driver %s peaked at %d MiB, at or under %.0f%% of its %d MiB limit: set the limit to %d MiB",
-		th.Driver, peakMiB, MinPeakShare*100, th.MemoryLimitMiB, int(math.Ceil(float64(peakMiB)*(1+LimitBuffer))))
+		th.Driver, peakMiB, MinPeakShare*100, limitMiB, int(math.Ceil(float64(peakMiB)*(1+LimitBuffer))))
 }
 
 // workingSetMiB reads the container's working set
