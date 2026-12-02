@@ -19,9 +19,9 @@ const (
 	maxThreads = 2
 
 	// LimitBuffer is the headroom percent buffer considering the new peak value.
-	LimitBuffer = 0.25
+	LimitBuffer = 0.10
 	// If the peak is than this percent of current threshold then test fails, and threshold value needs to be updated.
-	MinPeakShare = 0.65
+	MinPeakShare = 0.80
 )
 
 // TestHandler is one driver's memory check: a sync of the tables the driver has seeded, run in a
@@ -33,7 +33,7 @@ type TestHandler struct {
 
 // TestMemory syncs the seeded tables once with no state under the cap and fails if the kernel OOM-killed any
 // process in the container, olake or its Java writer, if the sync ran past SyncTimeout, if it failed,
-// or if its peak working set stayed under MinPeakShare of the limit.
+// or if its peak working set stayed at or under MinPeakShare of the limit.
 func (th *TestHandler) TestMemory(t *testing.T) {
 	ctx := t.Context()
 
@@ -91,9 +91,9 @@ func (th *TestHandler) runCappedSync(ctx context.Context, t *testing.T) {
 		t.Fatal(testutils.RenderOlakeFailure(exitCode, nil, logs))
 	}
 
-	require.GreaterOrEqualf(t, float64(peakMiB), MinPeakShare*float64(th.MemoryLimitMiB),
-		"sync of driver %s peaked at %d MiB, under %.0f%% of its %d MiB limit: set the limit to %d MiB, the peak plus %.0f%%",
-		th.Driver, peakMiB, MinPeakShare*100, th.MemoryLimitMiB, int(math.Ceil(float64(peakMiB)*(1+LimitBuffer))), LimitBuffer*100)
+	require.Greaterf(t, float64(peakMiB), MinPeakShare*float64(th.MemoryLimitMiB),
+		"sync of driver %s peaked at %d MiB, at or under %.0f%% of its %d MiB limit: set the limit to %d MiB",
+		th.Driver, peakMiB, MinPeakShare*100, th.MemoryLimitMiB, int(math.Ceil(float64(peakMiB)*(1+LimitBuffer))))
 }
 
 // workingSetMiB reads the container's working set
