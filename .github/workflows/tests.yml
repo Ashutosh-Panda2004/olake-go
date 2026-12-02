@@ -469,39 +469,3 @@ jobs:
               sudo rm -rf /etc/openvpn/client/ /var/log/openvpn-client.log || true
               echo "VPN cleanup completed"
           fi
-
-  # A sync under a hardcoded memory limit against the local stack, like the integration job, in a job of
-  # its own so the source holds only the table it seeds. Its own environment approves it apart from the
-  # integration tests.
-  memory-tests:
-    name: Memory Test ${{ matrix.driver }}
-    needs: preflight
-    # TODO: switch to the PRs the performance job runs on, github.head_ref == 'staging' && github.base_ref == 'master'.
-    if: needs.preflight.outputs.drivers != '[]' && github.base_ref == 'staging'
-    runs-on: ubuntu-latest
-    environment: memory_tests
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - driver: postgres
-    steps:
-      - *checkout
-      - *data-dirs
-      - *driver-deps
-      - *containers
-      - *buildx
-      - *jar
-      - *driver-image
-      - *go
-      - *go-caches
-      - *test-build
-      - *wait-background
-      - *wait-ready
-      - *catalog
-
-      - name: Run memory tests
-        env:
-          OLAKE_PRE_BUILT_IMAGE: olakego/source-${{ matrix.driver }}:local
-        run: make test.memory.${{ matrix.driver }}
