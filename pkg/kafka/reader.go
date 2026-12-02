@@ -460,7 +460,7 @@ func (r *ReaderManager) waitForPartitionAssignment(ctx context.Context) error {
 		case <-joinCtx.Done():
 			// mo: a broker whose group.max.session.timeout.ms is below the session timeout refuses the join
 			if r.config.Membership.SessionTimeout > 0 {
-				return fmt.Errorf("consumer group did not stabilise within 2m (session timeout %s, check the broker's group.max.session.timeout.ms): %w", r.config.Membership.SessionTimeout, joinCtx.Err())
+				return fmt.Errorf("consumer group did not stabilize within 2m (session timeout %s, check the broker's group.max.session.timeout.ms): %w", r.config.Membership.SessionTimeout, joinCtx.Err())
 			}
 			return joinCtx.Err()
 		case <-time.After(500 * time.Millisecond):
