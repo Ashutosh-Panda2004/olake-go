@@ -471,13 +471,15 @@ jobs:
           fi
 
   # A sync under a hardcoded memory limit against the local stack, like the integration job, in a job of
-  # its own so the source holds only the table it seeds.
+  # its own so the source holds only the table it seeds. Its own environment approves it apart from the
+  # integration tests.
   memory-tests:
     name: Memory Test ${{ matrix.driver }}
-    needs: approve
+    needs: preflight
     # TODO: switch to the PRs the performance job runs on, github.head_ref == 'staging' && github.base_ref == 'master'.
-    if: github.base_ref == 'staging'
+    if: needs.preflight.outputs.drivers != '[]' && github.base_ref == 'staging'
     runs-on: ubuntu-latest
+    environment: memory_tests
     timeout-minutes: 45
     strategy:
       fail-fast: false
