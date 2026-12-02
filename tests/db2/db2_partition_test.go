@@ -52,7 +52,7 @@ var db2PartitionTables = []integration.PartitionCase{
 			{"col_cursor_decimal": v("9", nil)},
 			{"col_bool": v("FALSE", false)},
 			{"col_varchar": v("'a'", "a")},
-			{"col_timestamp": v("TIMESTAMP('2024-01-01-12.00.00.573605')", arrow.Timestamp(time.Date(2024, 1, 1, 12, 0, 0, 573605000, time.UTC).UnixNano()/int64(time.Microsecond)))},
+			{"col_timestamp": v("TIMESTAMP('2024-01-01-11.00.00.000000')", arrow.Timestamp(time.Date(2024, 1, 1, 11, 0, 0, 0, time.UTC).UnixMicro()))},
 			{"col_dec31_0": v("-9999999999999999999999999999999", testutils.Decimal("-9999999999999999999999999999999"))},
 			{"col_smallint_edge": v("32767", int32(32767))},
 			{"col_int_edge": v("2147483647", int32(2147483647))},
@@ -84,7 +84,7 @@ var db2PartitionTables = []integration.PartitionCase{
 			{"col_bigint": v("-123456789", int64(-123456789))},
 			{"col_cursor_decimal": v("9", nil)},
 			{"col_varchar": v("'a'", "a")},
-			{"col_timestamp": v("TIMESTAMP('2024-01-01-12.00.00.573605')", arrow.Timestamp(time.Date(2024, 1, 1, 12, 0, 0, 573605000, time.UTC).UnixNano()/int64(time.Microsecond)))},
+			{"col_timestamp": v("TIMESTAMP('2024-01-01-11.00.00.000000')", arrow.Timestamp(time.Date(2024, 1, 1, 11, 0, 0, 0, time.UTC).UnixMicro()))},
 			{"col_smallint_edge": v("32767", int32(32767))},
 			{"col_int_edge": v("2147483647", int32(2147483647))},
 			{"col_bigint_edge": v("9223372036854775807", int64(9223372036854775807))},
@@ -106,7 +106,7 @@ var db2PartitionTables = []integration.PartitionCase{
 			{"col_bigint": v("-123456789", int64(-123456789))},
 			{"col_cursor_decimal": v("9", nil)},
 			{"col_varchar": v("'a'", "a")},
-			{"col_timestamp": v("TIMESTAMP('2024-01-01-12.00.00.573605')", arrow.Timestamp(time.Date(2024, 1, 1, 12, 0, 0, 573605000, time.UTC).UnixNano()/int64(time.Microsecond)))},
+			{"col_timestamp": v("TIMESTAMP('2024-01-01-11.00.00.000000')", arrow.Timestamp(time.Date(2024, 1, 1, 11, 0, 0, 0, time.UTC).UnixMicro()))},
 			{"col_smallint_edge": v("32767", int32(32767))},
 			{"col_int_edge": v("2147483647", int32(2147483647))},
 			{"col_bigint_edge": v("9223372036854775807", int64(9223372036854775807))},
@@ -119,21 +119,21 @@ var db2PartitionTables = []integration.PartitionCase{
 		Regex: "/{col_bigint,truncate[100]}/{col_timestamp,month}",
 		Rows: []integration.PartitionRow{
 			{"col_bigint": v("-123456789", int64(-123456789))},
-			{"col_timestamp": v("TIMESTAMP('2024-01-01-12.00.00.573605')", arrow.Timestamp(time.Date(2024, 1, 1, 12, 0, 0, 573605000, time.UTC).UnixNano()/int64(time.Microsecond)))},
+			{"col_timestamp": v("TIMESTAMP('2024-01-01-11.00.00.000000')", arrow.Timestamp(time.Date(2024, 1, 1, 11, 0, 0, 0, time.UTC).UnixMicro()))},
 		},
 	},
 	{
 		Key:   "t5",
 		Regex: "/{col_timestamp,day}",
 		Rows: []integration.PartitionRow{
-			{"col_timestamp": v("TIMESTAMP('2024-01-01-12.00.00.573605')", arrow.Timestamp(time.Date(2024, 1, 1, 12, 0, 0, 573605000, time.UTC).UnixNano()/int64(time.Microsecond)))},
+			{"col_timestamp": v("TIMESTAMP('2024-01-01-11.00.00.000000')", arrow.Timestamp(time.Date(2024, 1, 1, 11, 0, 0, 0, time.UTC).UnixMicro()))},
 		},
 	},
 	{
 		Key:   "t6",
 		Regex: "/{col_timestamp,hour}",
 		Rows: []integration.PartitionRow{
-			{"col_timestamp": v("TIMESTAMP('2024-01-01-12.00.00.573605')", arrow.Timestamp(time.Date(2024, 1, 1, 12, 0, 0, 573605000, time.UTC).UnixNano()/int64(time.Microsecond)))},
+			{"col_timestamp": v("TIMESTAMP('2024-01-01-11.00.00.000000')", arrow.Timestamp(time.Date(2024, 1, 1, 11, 0, 0, 0, time.UTC).UnixMicro()))},
 		},
 	},
 }
@@ -150,6 +150,10 @@ func db2TableOf(t *testing.T, key string) integration.PartitionCase {
 	return integration.PartitionCase{}
 }
 
+// A seeded row must not carry the value the update sets in the cursor's fallback column (col_timestamp,
+// 2024-01-01 12:00:00.573605): the sync reads a row whose col_cursor is NULL, as the update leaves row 1, only when that
+// column is above the saved cursor, and a seed at that value would skip row 1, and with it the column the update adds.
+//
 // The partition tables' rows are copies of row 1 (id 1), under the ids integration.SeedID and CopyID count from. The
 // inserted and moved rows get a col_cursor above every earlier one, so the incremental sync, which reads the rows above
 // its saved cursor, reads them too.

@@ -45,7 +45,7 @@ var oraclePartitionTables = []integration.PartitionCase{
 			"/{col_null_varchar2,truncate[3]}/{col_null_ts,day}" +
 			"/{col_null_bd,identity}",
 		Rows: []integration.PartitionRow{
-			{"col_smallint": v("321", int32(321))},
+			{"col_smallint": v("200", int32(200))},
 			{"col_bigint": v("-123456789", int64(-123456789))},
 			{"col_float": v("0.5", float32(0.5))},
 			{"col_double_precision": v("0.5", 0.5)},
@@ -77,7 +77,7 @@ var oraclePartitionTables = []integration.PartitionCase{
 			"/{col_tstz_offset,bucket[4]}/{col_varchar2_special,bucket[8]}" +
 			"/{col_varchar2_empty,bucket[8]}",
 		Rows: []integration.PartitionRow{
-			{"col_smallint": v("321", int32(321))},
+			{"col_smallint": v("200", int32(200))},
 			{"col_bigint": v("-123456789", int64(-123456789))},
 			{"col_cursor_decimal": v("9", nil)},
 			{"col_varchar2": v("'a'", "a")},
@@ -98,7 +98,7 @@ var oraclePartitionTables = []integration.PartitionCase{
 			"/{col_bigint_edge,truncate[100]}/{col_tstz_offset,day}" +
 			"/{col_varchar2_special,truncate[3]}",
 		Rows: []integration.PartitionRow{
-			{"col_smallint": v("321", int32(321))},
+			{"col_smallint": v("200", int32(200))},
 			{"col_bigint": v("-123456789", int64(-123456789))},
 			{"col_cursor_decimal": v("9", nil)},
 			{"col_varchar2": v("'a'", "a")},
@@ -147,6 +147,10 @@ func oracleTableOf(t *testing.T, key string) integration.PartitionCase {
 	return integration.PartitionCase{}
 }
 
+// A seeded row must not carry the value the update sets in the cursor's fallback column (col_smallint, 321): the sync
+// reads a row whose col_cursor is NULL, as the update leaves row 1, only when that column is above the saved cursor,
+// and a seed at 321 would put the saved cursor there and skip row 1, and with it the column the update adds.
+//
 // The partition tables' rows are copies of row 1 (id 1), under the ids integration.SeedID and CopyID count from. The
 // inserted and moved rows get a col_cursor above every earlier one, so the incremental sync, which reads the rows above
 // its saved cursor, reads them too.
