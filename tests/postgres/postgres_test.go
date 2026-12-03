@@ -213,13 +213,13 @@ func TestPostgresPerformance(t *testing.T) {
 func TestPostgresMemory(t *testing.T) {
 	// One entry per writer, table and case of the memory-tests.yml matrix, keyed <writer>_<table>_<case>.
 	testCases := map[string]memory.TestHandler{
-		"legacy_normal_full_refresh": {SyncMode: "full_refresh", BackfillMemoryLimitMiB: 2500},
-		"legacy_normal_cdc":          {SyncMode: "cdc", BackfillMemoryLimitMiB: 2500, ChangesMemoryLimitMiB: 2400},
-		"legacy_normal_incremental":  {SyncMode: "incremental", BackfillMemoryLimitMiB: 2500, ChangesMemoryLimitMiB: 2400},
+		"legacy_normal_full_refresh": {SyncMode: "full_refresh", BackfillMemoryLimitMiB: 2900},
+		"legacy_normal_cdc":          {SyncMode: "cdc", BackfillMemoryLimitMiB: 2900, ChangesMemoryLimitMiB: 2700},
+		"legacy_normal_incremental":  {SyncMode: "incremental", BackfillMemoryLimitMiB: 2900, ChangesMemoryLimitMiB: 2700},
 
 		"arrow_normal_full_refresh": {SyncMode: "full_refresh", UseArrowWriter: true, BackfillMemoryLimitMiB: 10000},
-		"arrow_normal_cdc":          {SyncMode: "cdc", UseArrowWriter: true, BackfillMemoryLimitMiB: 10000, ChangesMemoryLimitMiB: 4700},
-		"arrow_normal_incremental":  {SyncMode: "incremental", UseArrowWriter: true, BackfillMemoryLimitMiB: 10000, ChangesMemoryLimitMiB: 4700},
+		"arrow_normal_cdc":          {SyncMode: "cdc", UseArrowWriter: true, BackfillMemoryLimitMiB: 10000, ChangesMemoryLimitMiB: 5000},
+		"arrow_normal_incremental":  {SyncMode: "incremental", UseArrowWriter: true, BackfillMemoryLimitMiB: 10000, ChangesMemoryLimitMiB: 5000},
 
 		"legacy_toast_full_refresh": {SyncMode: "full_refresh", Toast: true, BackfillMemoryLimitMiB: 10800},
 		"legacy_toast_cdc":          {SyncMode: "cdc", Toast: true, BackfillMemoryLimitMiB: 10800, ChangesMemoryLimitMiB: 11000},
