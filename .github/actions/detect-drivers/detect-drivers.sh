@@ -7,24 +7,22 @@ known=$(make -s print.drivers)
 if [ -z "$BASE_SHA" ] || [ "${BASE_REF#refs/heads/}" = master ]; then
   selected="$known"
 else
-  # merge_group runs ignore Tests' paths filter, so the filter applies here too.
-  # A change it doesn't match selects no driver, as on a PR, where Tests never starts.
+  # Only files Tests' paths filter matches count, since merge_group runs ignore that filter.
+  # A README beside driver code then selects just that driver, and a docs-only change selects none.
   filter=$(yq 'explode(.) | .on.pull_request.paths[] | ":(glob)" + .' .github/workflows/tests.yml)
   pathspecs=()
   while read -r spec; do pathspecs+=("$spec"); done <<<"$filter"
   selected=""
-  if ! git diff --quiet "$BASE_SHA...$HEAD_SHA" -- "${pathspecs[@]}"; then
-    changed=$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA")
-    for file in $changed; do
-      case "$file" in
-        drivers/*/*|tests/*/*) d=${file#*/}; d=${d%%/*} ;;
-        *) d="" ;;
-      esac
-      case " $known " in *" $d "*) selected="$selected $d"; continue ;; esac
-      selected="$known"
-      break
-    done
-  fi
+  changed=$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" -- "${pathspecs[@]}")
+  for file in $changed; do
+    case "$file" in
+      drivers/*/*|tests/*/*) d=${file#*/}; d=${d%%/*} ;;
+      *) d="" ;;
+    esac
+    case " $known " in *" $d "*) selected="$selected $d"; continue ;; esac
+    selected="$known"
+    break
+  done
 fi
 
 drivers=$(printf '%s\n' $selected | sort -u | jq -Rc '[., inputs] | map(select(. != ""))')
