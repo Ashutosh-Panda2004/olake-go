@@ -21,8 +21,9 @@ import (
 const (
 	cdcPublicationName = "performance_publication"
 
-	// memorySeedRows is about 4 GiB of table: two full 2 GiB backfill chunks, so that two threads are occupied fully.
-	memorySeedRows = 33_000_000
+	// memorySeedRows is about 8.6 GiB of table: five 2 GiB backfill chunks, so that two threads are occupied fully.
+	// avg row size around 250 bytes.
+	memorySeedRows = 30_000_000
 	// memoryUpdateRows is how many seeded rows memory_update changes. The CDC and incremental syncs' memory
 	// grows with it, so their ChangesMemoryLimitMiB holds for this count only.
 	memoryUpdateRows = 5_000_000
@@ -339,13 +340,25 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 			FROM generate_series(1, %d)`, integrationTestTable, integration.RollingSeedRows)
 
 	case "memory_seed":
+		// An orders-style row of 15 columns and about 250 bytes of values, the width of a typical application table.
 		query = fmt.Sprintf(`
 			CREATE TABLE %[1]s (
 				id BIGSERIAL PRIMARY KEY, col_int INT, col_bigint BIGINT, col_text TEXT,
-				col_ts TIMESTAMPTZ, col_numeric NUMERIC, col_bool BOOLEAN, col_uuid UUID
+				col_ts TIMESTAMPTZ, col_numeric NUMERIC(12, 2), col_bool BOOLEAN, col_uuid UUID,
+				col_status VARCHAR(20), col_email VARCHAR(255), col_name VARCHAR(100), col_address TEXT,
+				col_city VARCHAR(64), col_postal_code VARCHAR(16), col_json JSONB
 			);
-			INSERT INTO %[1]s (col_int, col_bigint, col_text, col_ts, col_numeric, col_bool, col_uuid)
-			SELECT g, g * 7, md5(g::text), now() - g * interval '1 second', g / 3.0, g %% 2 = 0, gen_random_uuid()
+			INSERT INTO %[1]s (col_int, col_bigint, col_text, col_ts, col_numeric, col_bool, col_uuid,
+				col_status, col_email, col_name, col_address, col_city, col_postal_code, col_json)
+			SELECT g, g * 7, md5(g::text), now() - g * interval '1 second', g / 3.0, g %% 2 = 0, gen_random_uuid(),
+				(ARRAY['pending', 'paid', 'shipped', 'delivered', 'cancelled', 'refunded'])[g %% 6 + 1],
+				'user' || g || '@mail' || g %% 97 || '.example.com',
+				left(md5(g::text || 'name'), 10 + g %% 13),
+				g %% 9999 + 1 || ' ' || left(md5(g::text || 'street') || md5(g::text || 'road'), 20 + g %% 41) || ' Street',
+				(ARRAY['Mumbai', 'San Francisco', 'Berlin', 'Sao Paulo', 'Tokyo', 'Toronto'])[g %% 6 + 1],
+				lpad((g %% 1000000)::text, 6, '0'),
+				CASE WHEN g %% 10 >= 3 THEN jsonb_build_object('source', (ARRAY['web', 'ios', 'android'])[g %% 3 + 1],
+					'device', (ARRAY['mobile', 'desktop', 'tablet'])[g %% 3 + 1], 'coupon', 'SAVE' || g %% 50) END
 			FROM generate_series(1, %[2]d) AS g`, integrationTestTable, memorySeedRows)
 
 	case "memory_update":
