@@ -3,28 +3,28 @@ set -euo pipefail
 
 known=$(make -s print.drivers)
 
-if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
-  # A merge queue entry has no PR to list: diff its commit against its parent instead.
-  changed=$(git diff --name-only --no-renames "$MERGE_GROUP_BASE_SHA" "$GITHUB_SHA")
-elif [ "$GITHUB_EVENT_NAME" != "pull_request" ] || [ "$GITHUB_BASE_REF" = master ]; then
+# A PR and its merge queue entry select alike, from the files changed between BASE_SHA and HEAD_SHA.
+if [ -z "$BASE_SHA" ] || [ "${BASE_REF#refs/heads/}" = master ]; then
   selected="$known"
 else
-  changed=$(gh api --paginate \
-    "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" \
-    --jq '.[].filename')
-fi
-
-if [ -z "${selected:-}" ]; then
+  # merge_group runs ignore Tests' paths filter, so the filter applies here too.
+  # A change it doesn't match selects no driver, as on a PR, where Tests never starts.
+  filter=$(yq 'explode(.) | .on.pull_request.paths[] | ":(glob)" + .' .github/workflows/tests.yml)
+  pathspecs=()
+  while read -r spec; do pathspecs+=("$spec"); done <<<"$filter"
   selected=""
-  for file in $changed; do
-    case "$file" in
-      drivers/*/*|tests/*/*) d=${file#*/}; d=${d%%/*} ;;
-      *) d="" ;;
-    esac
-    case " $known " in *" $d "*) selected="$selected $d"; continue ;; esac
-    selected="$known"
-    break
-  done
+  if ! git diff --quiet "$BASE_SHA...$HEAD_SHA" -- "${pathspecs[@]}"; then
+    changed=$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA")
+    for file in $changed; do
+      case "$file" in
+        drivers/*/*|tests/*/*) d=${file#*/}; d=${d%%/*} ;;
+        *) d="" ;;
+      esac
+      case " $known " in *" $d "*) selected="$selected $d"; continue ;; esac
+      selected="$known"
+      break
+    done
+  fi
 fi
 
 drivers=$(printf '%s\n' $selected | sort -u | jq -Rc '[., inputs] | map(select(. != ""))')
