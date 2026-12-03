@@ -16,6 +16,7 @@ jobs:
       contents: read
       pull-requests: read
       packages: read
+      statuses: read
     secrets: inherit
 
   # One runner per case, so no other sync shares its memory and CPU: a sync beside another measures the
