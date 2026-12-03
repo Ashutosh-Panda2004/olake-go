@@ -206,19 +206,23 @@ func TestPostgresPerformance(t *testing.T) {
 	perf.TestPerformance(t)
 }
 
-// TestPostgresMemory runs the memory case OLAKE_MEMORY_TEST_CASE names on the table memory_seed creates.
+// TestPostgresMemory runs the memory case OLAKE_MEMORY_TEST_CASE names on the table its seed creates:
+// memory_toast_seed for a toast case, memory_seed otherwise.
 // One case per run: memory-tests.yml gives each a runner of its own, since a sync beside another measures
 // the contention.
 func TestPostgresMemory(t *testing.T) {
-	// One entry per writer and case of the memory-tests.yml matrix, keyed <writer>_<case>.
+	// One entry per writer, table and case of the memory-tests.yml matrix, keyed <writer>_<table>_<case>.
 	testCases := map[string]memory.TestHandler{
-		"legacy_full_refresh": {SyncMode: "full_refresh", BackfillMemoryLimitMiB: 1525},
-		"legacy_cdc":          {SyncMode: "cdc", BackfillMemoryLimitMiB: 1525, ChangesMemoryLimitMiB: 1720},
-		"legacy_incremental":  {SyncMode: "incremental", BackfillMemoryLimitMiB: 1525, ChangesMemoryLimitMiB: 1670},
+		"legacy_normal_full_refresh": {SyncMode: "full_refresh", BackfillMemoryLimitMiB: 1525},
+		"legacy_normal_cdc":          {SyncMode: "cdc", BackfillMemoryLimitMiB: 1525, ChangesMemoryLimitMiB: 1720},
+		"legacy_normal_incremental":  {SyncMode: "incremental", BackfillMemoryLimitMiB: 1525, ChangesMemoryLimitMiB: 1670},
 
-		"arrow_full_refresh": {SyncMode: "full_refresh", UseArrowWriter: true, BackfillMemoryLimitMiB: 9795},
-		"arrow_cdc":          {SyncMode: "cdc", UseArrowWriter: true, BackfillMemoryLimitMiB: 9795, ChangesMemoryLimitMiB: 3980},
-		"arrow_incremental":  {SyncMode: "incremental", UseArrowWriter: true, BackfillMemoryLimitMiB: 9795, ChangesMemoryLimitMiB: 3980},
+		"arrow_normal_full_refresh": {SyncMode: "full_refresh", UseArrowWriter: true, BackfillMemoryLimitMiB: 9795},
+		"arrow_normal_cdc":          {SyncMode: "cdc", UseArrowWriter: true, BackfillMemoryLimitMiB: 9795, ChangesMemoryLimitMiB: 3980},
+		"arrow_normal_incremental":  {SyncMode: "incremental", UseArrowWriter: true, BackfillMemoryLimitMiB: 9795, ChangesMemoryLimitMiB: 3980},
+
+		"legacy_toast_full_refresh": {SyncMode: "full_refresh", Toast: true, BackfillMemoryLimitMiB: 10400},
+		"legacy_toast_cdc":          {SyncMode: "cdc", Toast: true, BackfillMemoryLimitMiB: 10400, ChangesMemoryLimitMiB: 12000},
 	}
 	name := os.Getenv(memoryCaseEnvVar)
 	memoryTest, ok := testCases[name]
@@ -229,7 +233,12 @@ func TestPostgresMemory(t *testing.T) {
 	// Read by the incremental case only.
 	cfg.CursorField = "col_ts"
 
-	cfg.ExecuteQuery(t.Context(), t, cfg, "memory_seed")
+	seed := "memory_seed"
+	if memoryTest.Toast {
+		seed = "memory_toast_seed"
+		require.NoError(t, integration.EnablePreserveToastValues(cfg), "failed to turn on preserve_toast_values")
+	}
+	cfg.ExecuteQuery(t.Context(), t, cfg, seed)
 	// Every case needs the slot, since source.json selects CDC. It is made after the seed, so that the cdc
 	// case's slot advance does not decode the seed's WAL.
 	createReplicationSlot(t, cfg)

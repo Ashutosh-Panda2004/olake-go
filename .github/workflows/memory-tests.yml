@@ -21,7 +21,7 @@ jobs:
   # One runner per case, so no other sync shares its memory and CPU: a sync beside another measures the
   # contention. Each case seeds its table and runs every sync under a hardcoded limit, against the local stack.
   memory-tests:
-    name: Memory Test ${{ matrix.driver }} ${{ matrix.writer }} ${{ matrix.case }}
+    name: Memory Test ${{ matrix.driver }} ${{ matrix.writer }} ${{ matrix.table }} ${{ matrix.case }}
     needs: preflight
     if: needs.preflight.outputs.drivers != '[]'
     runs-on: ubuntu-latest
@@ -31,7 +31,13 @@ jobs:
       matrix:
         driver: [postgres]
         writer: [legacy, arrow]
+        table: [normal, toast]
         case: [full_refresh, cdc, incremental]
+        exclude:
+          - writer: arrow
+            table: toast
+          - table: toast
+            case: incremental
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -104,5 +110,5 @@ jobs:
       - name: Run memory tests
         env:
           OLAKE_PRE_BUILT_IMAGE: olakego/source-${{ matrix.driver }}:local
-          OLAKE_MEMORY_TEST_CASE: ${{ matrix.writer }}_${{ matrix.case }}
+          OLAKE_MEMORY_TEST_CASE: ${{ matrix.writer }}_${{ matrix.table }}_${{ matrix.case }}
         run: make test.memory.${{ matrix.driver }}

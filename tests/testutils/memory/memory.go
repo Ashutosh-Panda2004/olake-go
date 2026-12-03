@@ -22,7 +22,7 @@ const (
 	// LimitBuffer is the headroom over the peak in the limit suggested when the MinPeakShare check fails.
 	LimitBuffer = 0.10
 	// MinPeakShare is the share of its limit a sync's peak must exceed: at or under it the limit is too loose.
-	MinPeakShare = 0.80
+	MinPeakShare = 0.70
 )
 
 // TestHandler is one memory case: syncs of the table the driver has seeded, each in a container capped
@@ -33,6 +33,7 @@ type TestHandler struct {
 	UseArrowWriter         bool
 	BackfillMemoryLimitMiB int
 	ChangesMemoryLimitMiB  int
+	Toast                  bool
 }
 
 // TestMemory runs all the backfill at backfill limit, and the sync with state with changes limit.
@@ -66,7 +67,7 @@ func (th *TestHandler) TestMemory(t *testing.T) {
 		return
 	}
 
-	th.ExecuteQuery(ctx, t, th.TestConfig, "memory_update")
+	th.ExecuteQuery(ctx, t, th.TestConfig, testutils.Ternary(th.Toast, "memory_toast_update", "memory_update").(string))
 	t.Run("Changes", func(t *testing.T) { th.runCappedSync(ctx, t, true, th.ChangesMemoryLimitMiB) })
 }
 

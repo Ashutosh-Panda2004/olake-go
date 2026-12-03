@@ -26,6 +26,9 @@ const (
 	// memoryUpdateRows is how many seeded rows memory_update changes. The CDC and incremental syncs' memory
 	// grows with it, so their ChangesMemoryLimitMiB holds for this count only.
 	memoryUpdateRows = 5_000_000
+	// number of rows for toast and how much value each toast column value will take
+	memoryToastRows       = 12_000
+	memoryToastValueBytes = 143_136
 	// memoryCaseEnvVar names the one memory case a run executes; the memory-tests.yml matrix sets it per runner.
 	memoryCaseEnvVar = "OLAKE_MEMORY_TEST_CASE"
 )
@@ -348,6 +351,20 @@ func ExecuteQuery(ctx context.Context, t *testing.T, conf *testutils.TestConfig,
 	case "memory_update":
 		// col_ts = now() puts the rows past the incremental cursor, the highest col_ts the backfill read.
 		query = fmt.Sprintf("UPDATE %s SET col_ts = now() WHERE id <= %d", integrationTestTable, memoryUpdateRows)
+
+	case "memory_toast_seed":
+		query = fmt.Sprintf(`
+			CREATE TABLE %[1]s (id BIGSERIAL PRIMARY KEY, col_ts TIMESTAMPTZ, col_toast TEXT);
+			-- Out of line and uncompressed, so an UPDATE that leaves col_toast unchanged does not resend it.
+			ALTER TABLE %[1]s ALTER COLUMN col_toast SET STORAGE EXTERNAL;
+			-- Distinct md5 blocks, so the writers cannot compress a value away; the subquery must use g to run per row.
+			INSERT INTO %[1]s (col_ts, col_toast)
+			SELECT now() - g * interval '1 second', (SELECT string_agg(md5(g::text || ':' || i::text), '') FROM generate_series(1, %[3]d) AS i)
+			FROM generate_series(1, %[2]d) AS g`,
+			integrationTestTable, memoryToastRows, memoryToastValueBytes/32)
+
+	case "memory_toast_update":
+		query = fmt.Sprintf("UPDATE %s SET col_ts = now()", integrationTestTable)
 
 	case "create-slot":
 		_, _ = db.ExecContext(ctx, fmt.Sprintf(`SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name = '%s' AND NOT active`, replicationSlot))
